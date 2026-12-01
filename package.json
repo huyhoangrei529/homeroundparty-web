@@ -1,0 +1,25 @@
+{
+  "name": "eparty-multiplayer-reconstruction",
+  "version": "1.5.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "google-auth-library": "^10.9.1",
+    "ipaddr.js": "^2.5.0",
+    "lucide-react": "^1.77.0",
+    "mongodb": "^7.9.1",
+    "nodemailer": "^10.6.1",
+    "proxy-addr": "^2.0.8",
+    "socket.io": "^4.8.1",
+    "three": "^0.180.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

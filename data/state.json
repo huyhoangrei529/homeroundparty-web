@@ -1,0 +1,214 @@
+{
+  "profiles": {
+    "f6ff4f1ff16d4c7f886d1f9c47c8c874": {
+      "name": "PeyZy",
+      "avatar": {
+        "skin": "#e6b38a",
+        "outfit": "#36b8d8",
+        "hairColor": "#35383b",
+        "eyeColor": "#392719",
+        "faceShape": "oval",
+        "hairstyle": "short",
+        "eyeStyle": "round",
+        "outfitStyle": "casual",
+        "accessory": "none"
+      },
+      "updatedAt": 1795263855822
+    },
+    "57180acbc1394ff486d47636885a4add": {
+      "name": "Doryunnims",
+      "avatar": {
+        "gender": "male",
+        "femaleHairStyle": "long",
+        "femaleLowerOutfit": "skirt",
+        "skin": "#e6b38a",
+        "outfit": "#f2eee6",
+        "shirtColor": "#f2eee6",
+        "pantsColor": "#17202d",
+        "skirtColor": "#102b50",
+        "shortsColor": "#102b50",
+        "muHomeShortsColor": "#d20b2f",
+        "muAwayShortsColor": "#0860bd",
+        "stripeColor": "#f2eee6",
+        "shoeColor": "#f5f0e7",
+        "hairColor": "#182230",
+        "eyeColor": "#392719",
+        "marking": "",
+        "markingColor": "#ffffff",
+        "showMarking": true,
+        "muJerseyNumber": "",
+        "muShortsNumber": "",
+        "formalShirtColor": "#ffffff",
+        "jacketColor": "#26243d",
+        "formalPantsColor": "#26243d",
+        "tieColor": "#262627",
+        "formalShoesColor": "#261608",
+        "outfitId": "default",
+        "equippedItems": [],
+        "faceShape": "round",
+        "hairstyle": "short",
+        "eyeStyle": "round",
+        "outfitStyle": "casual"
+      },
+      "updatedAt": 1795624556764
+    },
+    "019d728c49c64af7844b39af02b04b32": {
+      "name": "Doryunnims",
+      "avatar": {
+        "skin": "#e6b38a",
+        "outfit": "#f2eee6",
+        "hairColor": "#0a0a0a",
+        "eyeColor": "#0d0d0d",
+        "faceShape": "square",
+        "hairstyle": "short",
+        "eyeStyle": "round",
+        "outfitStyle": "suit",
+        "accessory": "glasses"
+      },
+      "updatedAt": 1795353099966
+    },
+    "google_113751766532566340795": {
+      "name": "DORYUNNIMS",
+      "avatar": {
+        "gender": "male",
+        "femaleHairStyle": "long",
+        "femaleLowerOutfit": "skirt",
+        "skin": "#e6b38a",
+        "outfit": "#f2eee6",
+        "shirtColor": "#f2eee6",
+        "pantsColor": "#17202d",
+        "skirtColor": "#102b50",
+        "shortsColor": "#102b50",
+        "muHomeShortsColor": "#d20b2f",
+        "muAwayShortsColor": "#0860bd",
+        "stripeColor": "#f2eee6",
+        "shoeColor": "#f5f0e7",
+        "hairColor": "#17263a",
+        "eyeColor": "#392719",
+        "marking": "",
+        "markingColor": "#ffffff",
+        "showMarking": true,
+        "muJerseyNumber": "",
+        "muShortsNumber": "",
+        "formalShirtColor": "#ffffff",
+        "jacketColor": "#c8102e",
+        "formalPantsColor": "#c8102e",
+        "tieColor": "#142750",
+        "formalShoesColor": "#17191d",
+        "outfitId": "default",
+        "equippedItems": [],
+        "faceShape": "round",
+        "hairstyle": "short",
+        "eyeStyle": "round",
+        "outfitStyle": "casual"
+      },
+      "updatedAt": 1795821666275
+    },
+    "google_109182212798040323921": {
+      "name": "Linhdethuong",
+      "avatar": {
+        "gender": "female",
+        "femaleHairStyle": "long",
+        "femaleLowerOutfit": "shorts",
+        "skin": "#e6b38a",
+        "outfit": "#f2eee6",
+        "shirtColor": "#f2eee6",
+        "pantsColor": "#17202d",
+        "skirtColor": "#102b50",
+        "shortsColor": "#102b50",
+        "muHomeShortsColor": "#d20b2f",
+        "muAwayShortsColor": "#0860bd",
+        "stripeColor": "#f2eee6",
+        "shoeColor": "#f5f0e7",
+        "hairColor": "#17263a",
+        "eyeColor": "#392719",
+        "marking": "",
+        "markingColor": "#ffffff",
+        "showMarking": true,
+        "muJerseyNumber": "",
+        "muShortsNumber": "",
+        "formalShirtColor": "#ffffff",
+        "jacketColor": "#c8102e",
+        "formalPantsColor": "#c8102e",
+        "tieColor": "#142750",
+        "formalShoesColor": "#17191d",
+        "outfitId": "default",
+        "equippedItems": [],
+        "faceShape": "round",
+        "hairstyle": "short",
+        "eyeStyle": "round",
+        "outfitStyle": "casual"
+      },
+      "updatedAt": 1795748475432
+    }
+  },
+  "wallets": {
+    "57180acbc1394ff486d47636885a4add": {
+      "coins": 40,
+      "ownedItems": [
+        "t1_jersey_2024",
+        "formal_shirt",
+        "t1_jersey_2023",
+        "t1_jersey_2025",
+        "mu_kit_home",
+        "mu_kit_away",
+        "formal_jacket",
+        "formal_pants",
+        "mu_shorts_home",
+        "mu_shorts_away",
+        "formal_shoes",
+        "formal_tie",
+        "t1_jacket_2024",
+        "t1_jacket_2023",
+        "t1_jacket_2025"
+      ]
+    },
+    "21f8eef790e74c239f21f4944dc5bff3": {
+      "coins": 100,
+      "ownedItems": []
+    },
+    "f6ff4f1ff16d4c7f886d1f9c47c8c874": {
+      "coins": 100,
+      "ownedItems": []
+    },
+    "019d728c49c64af7844b39af02b04b32": {
+      "coins": 100,
+      "ownedItems": []
+    },
+    "google_113751766532566340795": {
+      "coins": 50,
+      "ownedItems": [
+        "formal_jacket",
+        "formal_pants",
+        "formal_tie"
+      ],
+      "transactions": [],
+      "startingReward": {
+        "amount": 50,
+        "migratedFrom": 100,
+        "migratedAt": 1795816506623
+      }
+    },
+    "google_109182212798040323921": {
+      "coins": 80,
+      "ownedItems": [],
+      "transactions": [],
+      "startingReward": {
+        "amount": 80,
+        "migratedFrom": 100,
+        "migratedAt": 1795816578736
+      }
+    },
+    "google_103345137927706958413": {
+      "coins": 50,
+      "ownedItems": [],
+      "transactions": [],
+      "startingReward": {
+        "amount": 50,
+        "migratedFrom": 100,
+        "migratedAt": 1795993701645
+      }
+    }
+  },
+  "chairAllocations": []
+}
