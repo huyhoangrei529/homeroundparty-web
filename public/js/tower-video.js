@@ -1,5 +1,6 @@
 import * as THREE from '/vendor/three.module.js';
 import {applyHlsVideoQuality} from './video-quality.js';
+import {attachDash} from './dash-player.js';
 
 // One decoder, transport and GPU texture per face. No DOM playback controls.
 export class TowerFaceVideo {
@@ -34,8 +35,17 @@ export class TowerFaceVideo {
 
   showPicture() {
     if (this.video.seeking || this.video.readyState < 2) return;
+    if(!this.video.videoWidth||!this.video.videoHeight){
+      this.video.muted=true;this.video.pause();this.report('NGUỒN KHÔNG CÓ HÌNH');return;
+    }
     this.fit();
-    this.face.displayMaterial.map = this.texture;
+    for(const face of this.faces??[this.face]){
+      if(face.displayMaterial.map!==this.texture){
+        face.displayMaterial.map=this.texture;
+        face.displayMaterial.needsUpdate=true;
+      }
+    }
+    if(!this.pictureReady){this.pictureReady=true;this.onPicture?.();}
   }
 
   // Preserve every available timestamp. When a clip is too short, choose
@@ -59,7 +69,7 @@ export class TowerFaceVideo {
     if (!state || !video.readyState) return;
     const offset = this.startOffset();
     if (offset !== null) {
-      const elapsed = state.playing ? Math.max(0, Date.now() - state.updatedAt) / 1000 * state.rate : 0;
+      const elapsed = state.playing ? Math.max(0,(this.now?.()??Date.now())-state.updatedAt) / 1000 * state.rate : 0;
       const target = Math.min(video.duration, offset + state.time + elapsed);
       if (Number.isFinite(target) && Math.abs(video.currentTime - target) > 0.6) video.currentTime = target;
     }
@@ -78,6 +88,14 @@ export class TowerFaceVideo {
   async load(media, ensureHls) {
     const video = this.video;
     if (media.type === 'webrtc') return this.connectWhep(media.url);
+    if (media.type === 'dash'){
+      try{
+        const current=()=>!this.events.signal.aborted;
+        const dash=await attachDash(video,media.url,current,()=>this.report('KHÔNG PHÁT ĐƯỢC DASH'),live=>{this.live=live;});
+        if(current())this.dash=dash;else dash?.reset();
+      }catch{this.report('KHÔNG TẢI ĐƯỢC BỘ PHÁT DASH');}
+      return;
+    }
     if (media.type !== 'hls') {
       video.src = media.url;
       return;
@@ -159,8 +177,9 @@ export class TowerFaceVideo {
   dispose() {
     this.events.abort();
     this.hls?.destroy();
+    this.dash?.reset();
     this.closePeer();
-    this.face.displayMaterial.map = this.face.mesh.userData.displayTexture;
+    for(const face of this.faces??[this.face])face.displayMaterial.map=face.mesh.userData.displayTexture;
     this.texture.dispose();
     this.video.pause();
     this.video.srcObject = null;

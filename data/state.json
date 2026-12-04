@@ -208,6 +208,15 @@
         "migratedFrom": 100,
         "migratedAt": 1795993701645
       }
+    },
+    "google_115418508605962147360": {
+      "coins": 80,
+      "ownedItems": [],
+      "transactions": [],
+      "startingReward": {
+        "amount": 80,
+        "grantedAt": 1796285034700
+      }
     }
   },
   "chairAllocations": []

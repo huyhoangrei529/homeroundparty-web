@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {clampPosition,cinemaFloorHeight,isIndoorStageBlocked,isOutdoorStageBlocked,isOutdoorBarBlocked,isOutdoorRailBlocked,isValidVideoId,cleanText,SEAT_IDS,seatPosition,seatApproachPosition,seatSittingPosition,seatStandingPosition,roomSpawnPosition,indoorAisleCenters,outdoorAisleCenters,isWithinSeatRange,shouldTransmitMovement,FIRST_ROW_SCREEN_GAP,INDOOR_FIRST_ROW_SCREEN_GAP,INDOOR_SECTION_AISLE_WIDTH,INDOOR_SIDE_AISLE_WIDTH,INDOOR_WALL_INNER_X,INDOOR_OUTER_SEAT_X,OUTDOOR_SCREEN_Z,OUTDOOR_FLOOR_WIDTH,OUTDOOR_FLOOR_HALF_WIDTH,OUTDOOR_OUTER_SEAT_X,OUTDOOR_REAR_AISLE_WIDTH,OUTDOOR_REAR_AISLE_START_Z,OUTDOOR_REAR_RAIL_Z,OUTDOOR_DECK_START,OUTDOOR_DECK_END,OUTDOOR_STAGE_BACK_Z,OUTDOOR_STAGE_FRONT_Z,OUTDOOR_BAR_CENTER_X,OUTDOOR_BAR_COUNTER_CENTER_X,OUTDOOR_BAR_MENU_CENTER_X,OUTDOOR_BAR_MENU_CENTER_Z,OUTDOOR_BAR_FOOTPRINT_X,OUTDOOR_BAR_CENTER_Z,OUTDOOR_BAR_DEPTH_X,OUTDOOR_BAR_LENGTH_Z,OUTDOOR_SEAT_EDGE_X,OUTDOOR_ROW_J_EDGE_X,OUTDOOR_ROW_J_OUTER_SEAT_X,OUTDOOR_ROW_J_Z,CINEMA_SCREEN_WIDTH,CINEMA_SCREEN_HEIGHT,CINEMA_SCREEN_BOTTOM,CINEMA_SCREEN_TO_STAGE_CLEARANCE,CINEMA_STAGE_TOP,CINEMA_STAGE_BACK_OFFSET,CINEMA_STAGE_FRONT_OFFSET,CINEMA_STAGE_FRONT_Z,liveChatForMedia,walkVector,viewRelativeHeading,shortestAngleDelta,findWalkPath,unpackDepthRGBA,screenFragmentVisible,PLAZA_GRID_UNIT,PLAZA_TOWER_SPAWN_DISTANCE,PLAZA_REAR_WALL_ORIGINAL_HEIGHT,PLAZA_REAR_WALL_HEIGHT,PLAZA_CHARACTER_HEIGHT,PLAZA_SCREEN_CLEARANCE,PLAZA_STREET_LAMP_HEIGHT,PLAZA_TOWER_SCREEN_WIDTH,PLAZA_TOWER_SCREEN_HEIGHT,PLAZA_SIGN_CENTER_X,PLAZA_SIGN_WIDTH,PLAZA_REAR_WALL_Z,PLAZA_SKYLINE_FRONT_Z,PLAZA_SKYLINE_REAR_Z,PLAZA_REAR_WALL_SIGN_TEXT} from '../public/js/shared.js';
+import {clampPosition,cinemaFloorHeight,isIndoorStageBlocked,isOutdoorStageBlocked,isOutdoorBarBlocked,isOutdoorRailBlocked,isValidVideoId,cleanText,SEAT_IDS,seatPosition,seatApproachPosition,seatSittingPosition,seatStandingPosition,roomSpawnPosition,indoorAisleCenters,outdoorAisleCenters,isWithinSeatRange,shouldTransmitMovement,FIRST_ROW_SCREEN_GAP,INDOOR_FIRST_ROW_SCREEN_GAP,INDOOR_SECTION_AISLE_WIDTH,INDOOR_SIDE_AISLE_WIDTH,INDOOR_WALL_INNER_X,INDOOR_OUTER_SEAT_X,OUTDOOR_SCREEN_Z,OUTDOOR_FLOOR_WIDTH,OUTDOOR_FLOOR_HALF_WIDTH,OUTDOOR_OUTER_SEAT_X,OUTDOOR_REAR_AISLE_WIDTH,OUTDOOR_REAR_AISLE_START_Z,OUTDOOR_REAR_RAIL_Z,OUTDOOR_DECK_START,OUTDOOR_DECK_END,OUTDOOR_STAGE_BACK_Z,OUTDOOR_STAGE_FRONT_Z,OUTDOOR_BAR_CENTER_X,OUTDOOR_BAR_COUNTER_CENTER_X,OUTDOOR_BAR_MENU_CENTER_X,OUTDOOR_BAR_MENU_CENTER_Z,OUTDOOR_BAR_FOOTPRINT_X,OUTDOOR_BAR_CENTER_Z,OUTDOOR_BAR_DEPTH_X,OUTDOOR_BAR_LENGTH_Z,OUTDOOR_SEAT_EDGE_X,OUTDOOR_ROW_J_EDGE_X,OUTDOOR_ROW_J_OUTER_SEAT_X,OUTDOOR_ROW_J_Z,CINEMA_SCREEN_WIDTH,CINEMA_SCREEN_HEIGHT,CINEMA_SCREEN_BOTTOM,CINEMA_SCREEN_TO_STAGE_CLEARANCE,CINEMA_STAGE_TOP,CINEMA_STAGE_BACK_OFFSET,CINEMA_STAGE_FRONT_OFFSET,CINEMA_STAGE_FRONT_Z,liveChatForMedia,walkVector,viewRelativeHeading,shortestAngleDelta,findWalkPath,unpackDepthRGBA,screenFragmentVisible,PLAZA_GRID_UNIT,PLAZA_TOWER_SPAWN_DISTANCE,PLAZA_REAR_WALL_ORIGINAL_HEIGHT,PLAZA_REAR_WALL_HEIGHT,PLAZA_CHARACTER_HEIGHT,PLAZA_SCREEN_CLEARANCE,PLAZA_STREET_LAMP_HEIGHT,PLAZA_TOWER_SCREEN_WIDTH,PLAZA_TOWER_SCREEN_HEIGHT,PLAZA_SIGN_CENTER_X,PLAZA_SIGN_WIDTH,PLAZA_REAR_WALL_Z,PLAZA_SKYLINE_FRONT_Z,PLAZA_TICKET_Z,PLAZA_TICKET_HALF_WIDTH,PLAZA_REAR_WALL_SIGN_TEXT} from '../public/js/shared.js';
 import {PLAZA_FRAME_Z,PLAZA_LAMP_Z,PLAZA_LAMP_X,PLAZA_BENCH_COUNT_PER_SIDE,plazaBenchLocation,plazaPlanterLocation,plazaFurnitureBlocked,INDOOR_ROW_J_REAR_OFFSET,INDOOR_REAR_WALL_Z} from '../public/js/shared.js';
 import {detectMediaSource} from '../public/js/media-sources.js';
 import {applyHlsVideoQuality} from '../public/js/video-quality.js';
+import {Box3,Ray,Vector3} from 'three';
+import {makePlazaSkyline,plazaSkylineLayout} from '../public/js/plaza-skyline.js';
+import {ticketBoardCards,TICKET_BOARD_WIDTH,TICKET_BOARD_HEIGHT,TICKET_BOARD_WORLD_WIDTH,TICKET_BOARD_WORLD_HEIGHT} from '../public/js/plaza-ticket.js';
 import {GATHERING_SEAT_IDS,GATHERING_BOUNDS,GATHERING_STAGE,GATHERING_PEDESTAL,GATHERING_ROW_GAP,GATHERING_TABLE_X,INDOOR_CHAIR_HALF_WIDTH,gatheringBlocked,gatheringFloorHeight} from '../public/js/shared.js';
 import {OUTDOOR_BAR_STOOL_IDS,OUTDOOR_BAR_STOOL_PITCH,OUTDOOR_BAR_CLEARANCE,OUTDOOR_BAR_GATE_HALF_WIDTH,OUTDOOR_WORLD_MIN_X,OUTDOOR_SEATING_ROW_WIDTH,OUTDOOR_SIDE_AISLE_WIDTH,OUTDOOR_STAGE_TOP,OUTDOOR_SCREEN_TO_STAGE_CLEARANCE} from '../public/js/shared.js';
 import {PHYSICAL_SEAT_CAPACITY,normalizeSeatId,OUTDOOR_ROW_J_UNIT_WIDTH,INDOOR_ROW_J_UNIT_WIDTH,SEAT_MAP_COLUMNS,rowJSeatIds,rowJUnitId} from '../public/js/shared.js';
@@ -113,8 +116,58 @@ test('plaza lamps retain their height and the sign is centered and enlarged',()=
 });
 test('plaza rear sign text is exact and the skyline sits behind its wall',()=>{
   assert.equal(PLAZA_REAR_WALL_SIGN_TEXT,'QUẢNG TRƯỜNG THỜI ĐẠI RỰC RỠ');
-  assert.ok(PLAZA_SKYLINE_FRONT_Z<PLAZA_REAR_WALL_Z-.3);
-  assert.ok(PLAZA_SKYLINE_REAR_Z<PLAZA_SKYLINE_FRONT_Z);
+  assert.ok(PLAZA_SKYLINE_FRONT_Z<PLAZA_REAR_WALL_Z-3);
+});
+test('the skyline keeps all classic and recent buildings in tightly spaced rows behind the wall',()=>{
+  const models=makePlazaSkyline().children.filter(object=>object.isLOD);
+  const layout=plazaSkylineLayout();
+  assert.equal(models.length,27);
+  assert.equal(layout.filter(building=>building.classic).length,18);
+  assert.equal(layout.filter(building=>building.type==='balconies').length,3);
+  assert.equal(new Set(layout.map(building=>building.row)).size,3);
+  const boxes=models.map(model=>new Box3().setFromObject(model));
+  for(const [i,bounds] of boxes.entries()){
+    assert.ok(bounds.max.y>PLAZA_REAR_WALL_HEIGHT);
+    assert.ok(bounds.max.z<PLAZA_REAR_WALL_Z-3);
+    assert.equal(models[i].levels.length,2);
+    assert.ok(boxes.slice(0,i).every(previous=>!bounds.intersectsBox(previous)));
+    if(i>0&&layout[i].row===layout[i-1].row){
+      const gap=bounds.min.x-boxes[i-1].max.x;
+      assert.ok(gap>0&&gap<.55);
+    }
+  }
+  const wall=new Box3(new Vector3(-31.85,0,PLAZA_REAR_WALL_Z-.3),new Vector3(31.85,PLAZA_REAR_WALL_HEIGHT,PLAZA_REAR_WALL_Z+.3));
+  const sign=new Box3(new Vector3(-16,12,PLAZA_REAR_WALL_Z+.07),new Vector3(16,13.72,PLAZA_REAR_WALL_Z+.71));
+  const viewpoints=[-27,-20,-12,0,12,20,27].flatMap(x=>[-21,-10,8,24,41].map(z=>new Vector3(x,3.5,z)));
+  for(const [i,box] of boxes.entries()){
+    const obstacles=[wall,sign,...boxes.filter(other=>other!==box)];
+    const upper=box.max.y-(layout[i].type==='spire'?2.65:.70);
+    const visible=viewpoints.some(eye=>[.2,.5,.8].some(fraction=>{
+      const target=new Vector3(box.min.x+(box.max.x-box.min.x)*fraction,upper,box.max.z-.02);
+      const distance=eye.distanceTo(target);
+      const ray=new Ray(eye,target.sub(eye).normalize()),hit=new Vector3();
+      return !obstacles.some(obstacle=>ray.intersectBox(obstacle,hit)&&eye.distanceTo(hit)<distance);
+    }));
+    assert.ok(visible,models[i].name+' has visible upper floors from within the plaza');
+  }
+});
+test('the original ticket board fits public and administrator listings within its compact dimensions',()=>{
+  assert.deepEqual(ticketBoardCards([]),[]);
+  const rooms=['rap1','rap2','outdoor','t1','future'];
+  for(const count of [3,4,5]){
+    const listing=rooms.slice(0,count),cards=ticketBoardCards(listing);
+    assert.deepEqual(cards.map(card=>card.room),listing);
+    assert.ok(cards.every(card=>card.x===28&&card.width===844&&card.height===cards[0].height));
+    const gap=count>3?8:20;
+    assert.ok(cards.slice(1).every((card,i)=>card.y-(cards[i].y+cards[i].height)===gap));
+    assert.ok(cards.at(-1).x+cards.at(-1).width<TICKET_BOARD_WIDTH);
+    assert.ok(cards.at(-1).y+cards.at(-1).height<TICKET_BOARD_HEIGHT);
+  }
+  assert.equal(PLAZA_TICKET_HALF_WIDTH*2,6);
+  assert.equal(TICKET_BOARD_WORLD_WIDTH,4.35);
+  assert.equal(TICKET_BOARD_WORLD_HEIGHT,2.08);
+  assert.ok(plazaFurnitureBlocked(PLAZA_TICKET_HALF_WIDTH-.05,PLAZA_TICKET_Z));
+  for(const x of [-8,8])assert.equal(plazaFurnitureBlocked(x,PLAZA_TICKET_Z),false);
 });
 test('chat text is sanitized and length limited',()=>{assert.equal(cleanText('<b> hello </b>'), 'b hello /b');assert.equal(cleanText('x'.repeat(400),300).length,300);});
 test('cinema seat map contains 108 single seats and 12 individually bookable Row J positions',()=>{assert.equal(SEAT_IDS.length,120);assert.equal(new Set(SEAT_IDS).size,120);assert.equal(SEAT_IDS.filter(id=>id[0]!=='J').length,108);assert.equal(SEAT_IDS.filter(id=>id[0]==='J').length,12);assert.equal(PHYSICAL_SEAT_CAPACITY,120);for(const row of 'ABCDEFGHI')for(let number=1;number<=12;number++)assert.ok(SEAT_IDS.includes(`${row}${number}`));for(let unit=1;unit<=6;unit++){const ids=rowJSeatIds(unit);assert.deepEqual(ids,[`J${unit}L`,`J${unit}R`]);assert.ok(ids.every(id=>SEAT_IDS.includes(id)));assert.equal(rowJUnitId(ids[0]),`J${unit}`);assert.equal(rowJUnitId(ids[1]),`J${unit}`);}assert.ok(!SEAT_IDS.includes('J7L'));});
@@ -300,6 +353,8 @@ test('movement replication sends initial state, meaningful changes and heartbeat
   const previous={x:0,z:0,rotation:0,at:1000};
   assert.equal(shouldTransmitMovement({x:0.001,z:0,rotation:0},previous,1100),false);
   assert.equal(shouldTransmitMovement({x:0.1,z:0,rotation:0},previous,1100),true);
+  assert.equal(shouldTransmitMovement({x:0,z:0,rotation:0,headPitch:.03},previous,1100),false);
+  assert.equal(shouldTransmitMovement({x:0,z:0,rotation:0,headPitch:.10},previous,1100),true);
   assert.equal(shouldTransmitMovement({x:0,z:0,rotation:0},previous,2300),true);
   assert.equal(shouldTransmitMovement({x:NaN,z:0},previous,1100),false);
 });

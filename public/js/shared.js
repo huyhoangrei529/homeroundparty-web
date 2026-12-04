@@ -68,15 +68,17 @@ export function rowJSeatIds(unit){const n=Number(String(unit).replace(/^J/i,''))
 export function rowJUnitId(seatId){const match=normalizeSeatId(seatId)?.match(/^(J[1-6])[LR]$/);return match?.[1]||null;}
 export const OUTDOOR_BAR_STOOL_IDS=['BAR01','BAR02','BAR03'];
 export const OUTDOOR_BAR_STOOL_TOP=.885, OUTDOOR_BAR_STOOL_RADIUS=.30, OUTDOOR_BAR_AWNING_Y=3.75;
-export const PLAZA_GRID_UNIT=2,PLAZA_INTERACTIVE_HALF=24,PLAZA_FRONT_BOUNDARY=44,PLAZA_SIDE_WALL_REAR_Z=-26,PLAZA_SIDE_WALL_FRONT_Z=PLAZA_FRONT_BOUNDARY,PLAZA_BENCH_WIDTH=2.52,PLAZA_TOWER_HALF_FOOTPRINT=5.5,PLAZA_BUILDING_WIDTH=3.2;
-export const PLAZA_BUILDING_INNER_X=23.85;
+export const PLAZA_GRID_UNIT=2,PLAZA_INTERACTIVE_HALF=30,PLAZA_FRONT_BOUNDARY=44,PLAZA_SIDE_WALL_REAR_Z=-26,PLAZA_SIDE_WALL_FRONT_Z=PLAZA_FRONT_BOUNDARY,PLAZA_BENCH_WIDTH=2.52,PLAZA_TOWER_HALF_FOOTPRINT=5.5,PLAZA_BUILDING_WIDTH=2;
+export const PLAZA_BUILDING_INNER_X=29.85;
 export const PLAZA_LAMP_X=PLAZA_BUILDING_INNER_X-2.45;
 export const PLAZA_BENCH_CENTER_X=PLAZA_LAMP_X-4.725;
 export const PLAZA_BUILDING_CENTER_X=PLAZA_BUILDING_INNER_X+PLAZA_BUILDING_WIDTH/2;
 export const PLAZA_REAR_WALL_ORIGINAL_HEIGHT=24,PLAZA_REAR_WALL_HEIGHT=PLAZA_REAR_WALL_ORIGINAL_HEIGHT/2;
-export const PLAZA_CHARACTER_HEIGHT=2,PLAZA_SCREEN_CLEARANCE=3.3,PLAZA_STREET_LAMP_HEIGHT=8.4,PLAZA_TOWER_SCREEN_WIDTH=7.4,PLAZA_TOWER_SCREEN_HEIGHT=PLAZA_TOWER_SCREEN_WIDTH*3/4,PLAZA_SIGN_CENTER_X=0,PLAZA_SIGN_WIDTH=24;
+export const PLAZA_CHARACTER_HEIGHT=2,PLAZA_SCREEN_CLEARANCE=3.3,PLAZA_STREET_LAMP_HEIGHT=8.4,PLAZA_TOWER_SCREEN_WIDTH=7.4,PLAZA_TOWER_SCREEN_HEIGHT=PLAZA_TOWER_SCREEN_WIDTH*3/4,PLAZA_SIGN_CENTER_X=0,PLAZA_SIGN_WIDTH=32;
 export const PLAZA_TOWER_SPAWN_DISTANCE=5*PLAZA_GRID_UNIT;
-export const PLAZA_REAR_WALL_Z=PLAZA_SIDE_WALL_REAR_Z+.3,PLAZA_REAR_WALK_LIMIT=PLAZA_REAR_WALL_Z+.7,PLAZA_SKYLINE_FRONT_Z=PLAZA_REAR_WALL_Z-12,PLAZA_SKYLINE_REAR_Z=PLAZA_SKYLINE_FRONT_Z-5.5;
+export const PLAZA_REAR_WALL_Z=PLAZA_SIDE_WALL_REAR_Z+.3,PLAZA_REAR_WALK_LIMIT=PLAZA_REAR_WALL_Z+.7;
+export const PLAZA_SKYLINE_FRONT_Z=PLAZA_REAR_WALL_Z-.30-PLAZA_REAR_WALL_HEIGHT*.30;
+export const PLAZA_TICKET_Z=-16,PLAZA_TICKET_HALF_WIDTH=3,PLAZA_TICKET_HALF_DEPTH=1.64;
 export const PLAZA_REAR_WALL_SIGN_TEXT='QUẢNG TRƯỜNG THỜI ĐẠI RỰC RỠ';
 export const PLAZA_BENCH_SEAT_Y = .60;
 export const PLAZA_BENCH_DEPTH = 1.46;
@@ -92,14 +94,17 @@ export function plazaPlanterLocation(side,index){
   const {x,z}=plazaBenchLocation(side,index);
   return {x:(x+side*PLAZA_LAMP_X)/2,z,scale:.78};
 }
-export const PLAZA_FURNITURE_BOUNDS=[-1,1].flatMap(side=>[
+export const PLAZA_FURNITURE_BOUNDS=[
+  {x:0,z:PLAZA_TICKET_Z,halfX:PLAZA_TICKET_HALF_WIDTH,halfZ:PLAZA_TICKET_HALF_DEPTH},
+  ...[-1,1].flatMap(side=>[
   ...PLAZA_LAMP_Z.map(z=>({x:side*PLAZA_LAMP_X,z,halfX:.72*PLAZA_STREET_LAMP_HEIGHT/12,halfZ:.72*PLAZA_STREET_LAMP_HEIGHT/12})),
   ...Array.from({length:PLAZA_BENCH_COUNT_PER_SIDE},(_,index)=>{
     const bench=plazaBenchLocation(side,index),planter=plazaPlanterLocation(side,index);
     return [{...bench,halfX:PLAZA_BENCH_WIDTH/2,halfZ:PLAZA_BENCH_DEPTH/2},
       {...planter,halfX:.41*planter.scale,halfZ:.41*planter.scale}];
   }).flat()
-]);
+  ])
+];
 export function plazaFurnitureBlocked(x,z,radius=.31){
   return PLAZA_FURNITURE_BOUNDS.some(b=>Math.abs(x-b.x)<b.halfX+radius&&Math.abs(z-b.z)<b.halfZ+radius);
 }
@@ -128,6 +133,16 @@ export const OUTDOOR_STAGE_TOP=.32,OUTDOOR_STAGE_BACK_OFFSET=-.2,OUTDOOR_STAGE_D
 // Front edge of Row A remains a useful screen distance, with more open floor between stage and seats.
 export const CINEMA_APRON_DEPTH = 8;
 export const SEAT_FOOTREST_DEPTH = .41;
+export const FOOTREST_TRAVEL=.63, FOOTREST_DURATION=320;
+export function footrestAmount(state,now){
+  if(!state)return 0;
+  const t=Math.max(0,Math.min(1,(now-state.at)/FOOTREST_DURATION));
+  return state.from+((state.extended?1:0)-state.from)*t*t*(3-2*t);
+}
+export function footrestBlocks(seat,state,now,x,z,r=0){
+  const front=seat.z-.49-SEAT_FOOTREST_DEPTH/2+FOOTREST_TRAVEL*(1-footrestAmount(state,now));
+  return front<seat.z-.43&&Math.abs(x-seat.x)<.33+r&&z>front-r&&z<seat.z-.43+r;
+}
 export const OUTDOOR_SEAT_FRONT_OFFSET = .435 + SEAT_FOOTREST_DEPTH / 2;
 export const INDOOR_SEAT_FRONT_OFFSET = .49 + SEAT_FOOTREST_DEPTH / 2;
 export const FIRST_ROW_SCREEN_GAP = OUTDOOR_STAGE_FRONT_Z - OUTDOOR_SCREEN_Z + CINEMA_APRON_DEPTH + OUTDOOR_SEAT_FRONT_OFFSET - .43;
@@ -169,6 +184,13 @@ export function liveChatForMedia(messages=[],mediaId=''){const id=String(mediaId
 export function walkVector(heading,forward=0,side=0){return{x:Math.sin(heading)*forward+Math.cos(heading)*side,z:Math.cos(heading)*forward-Math.sin(heading)*side};}
 export function viewRelativeHeading(viewForward,code){const length=Math.hypot(viewForward?.x||0,viewForward?.z||0);if(length<1e-8)return null;const yaw=Math.atan2(viewForward.x,viewForward.z);return{KeyW:yaw,KeyS:yaw+Math.PI,KeyA:yaw+Math.PI/2,KeyD:yaw-Math.PI/2}[code]??null;}
 export const DIRECTION_KEYS=Object.freeze(['KeyW','KeyA','KeyS','KeyD']);
+export function firstPersonMovement(keys,yaw){
+  const forward=Number(Boolean(keys.KeyW||keys.ArrowUp))-Number(Boolean(keys.KeyS||keys.ArrowDown));
+  const side=Number(Boolean(keys.KeyA||keys.ArrowLeft))-Number(Boolean(keys.KeyD||keys.ArrowRight));
+  if(!forward&&!side)return null;
+  return {heading:yaw+Math.atan2(side,forward),facing:yaw,cameraRelative:true,
+    fast:Boolean((keys.ShiftLeft||keys.ShiftRight)&&!keys.ControlLeft&&!keys.ControlRight)};
+}
 export function movementInput(keys,keyOrder,cameraHeading,facing){
   const key=DIRECTION_KEYS.filter(code=>keys[code]).sort((a,b)=>(keyOrder[b]??0)-(keyOrder[a]??0))[0];
   const fast=Boolean((keys.ShiftLeft||keys.ShiftRight)&&!keys.ControlLeft&&!keys.ControlRight);
@@ -384,4 +406,11 @@ export function seatInteractionDistance(player,seatId,roomId='rap1'){
   return Math.hypot(player.x-target.x,player.z-target.z);
 }
 export function isWithinSeatRange(player,seatId,maxDistance=3.25,roomId='rap1'){return seatInteractionDistance(player,seatId,roomId)<=maxDistance;}
-export function shouldTransmitMovement(current,previous,now,heartbeatMs=1200){if(!current||!Number.isFinite(current.x)||!Number.isFinite(current.z))return false;if(!previous)return true;if(now-previous.at>=heartbeatMs)return true;const moved=Math.hypot(current.x-previous.x,current.z-previous.z)>=.025;const turned=Math.abs(Math.atan2(Math.sin((current.rotation||0)-(previous.rotation||0)),Math.cos((current.rotation||0)-(previous.rotation||0))))>=.035;return moved||turned;}
+export function shouldTransmitMovement(current,previous,now,heartbeatMs=1200){
+  if(!current||!Number.isFinite(current.x)||!Number.isFinite(current.z))return false;
+  if(!previous||now-previous.at>=heartbeatMs)return true;
+  return Math.hypot(current.x-previous.x,current.z-previous.z)>=.025||
+    Math.abs(shortestAngleDelta(previous.rotation||0,current.rotation||0))>=.035||
+    Math.abs((current.headYaw||0)-(previous.headYaw||0))>=.05||
+    Math.abs((current.headPitch||0)-(previous.headPitch||0))>=.05;
+}

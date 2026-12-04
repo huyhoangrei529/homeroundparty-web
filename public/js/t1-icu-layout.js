@@ -6,11 +6,26 @@ export const ICU_ROOM={minX:18.65,maxX:45,minZ:ICU_ENTRY_Z-8.5,maxZ:ICU_ENTRY_Z+
 export const ICU_STAFF_ROOM={minX:45,maxX:55,minZ:ICU_ROOM.minZ,maxZ:ICU_ROOM.maxZ,height:ICU_ROOM.height};
 export const ICU_BOUNDS={...ICU_ROOM,maxX:ICU_STAFF_ROOM.maxX};
 export const ICU_STAFF_DOOR_HALF=1.48;
-export const ICU_RECEPTION={x:41.95,z:ICU_ENTRY_Z,halfX:.525,halfZ:2.075};
+export const ICU_RECEPTION={x:41.85,z:ICU_ENTRY_Z,halfX:.61,halfZ:2.075,workY:.98,frontY:1.48,keysX:42.19};
+export const ICU_MEETING={x:50.55,z:ICU_ENTRY_Z,halfX:.77,halfZ:5.32,height:.94};
 export const ICU_PASSAGE={minX:ICU_ENTRY_X,maxX:ICU_ROOM.minX,minZ:ICU_ENTRY_Z-1.155,maxZ:ICU_ENTRY_Z+1.155};
 export const ICU_MATTRESS=.70;
 export const ICU_PATIENT_HIP_ABOVE_MATTRESS=.196;
 const z=ICU_ENTRY_Z;
+export const ICU_CART_IDS=['cart1','cart2','cart3','cart4'];
+export const ICU_CART_SIZE={width:.70,depth:.66};
+export const ICU_BACKUP={id:'backup',x:43.46,z:z+6.83,rotation:-Math.PI/2,width:1.72,depth:.79};
+export const ICU_SUPPLIES=Object.fromEntries([
+  ...ICU_CART_IDS.map((id,i)=>[id,{id,x:43.74,z:z-3.06-i*1.22,rotation:-Math.PI/2,...ICU_CART_SIZE,drawers:4}]),
+  ['backup',{...ICU_BACKUP,drawers:2}]
+]);
+export const ICU_DRAWER_MS=470;
+export const ICU_SUPPLY_PICKUP_MS=670;
+export const icuSupplyStored=(slot,time)=>!slot||slot.pickupAt==null||time<slot.pickupAt||
+  slot.storeAt!=null&&time>=slot.storeAt;
+export const ICU_HANDLE_BACK=.57;
+export const ICU_PUSH_BACK=.87;
+export const icuBagHome=id=>ICU_CART_IDS[ICU_BAG_IDS.indexOf(id)]??'backup';
 export const ICU_BEDS=[-1,1].flatMap((side,row)=>Array.from({length:5},(_,index)=>{
   const x=21.35+index*4.47,bz=z+side*5.55;
   return {id:String(row*5+index+1),x,z:bz,side,rotation:side===1?Math.PI:0,
@@ -24,7 +39,8 @@ export const ICU_BEDS=[-1,1].flatMap((side,row)=>Array.from({length:5},(_,index)
       board:{x,z:bz-2.1*side},
       curtain:{x:x+1.96,z:bz-2.04*side},
       gas:{x:x+.63,z:ICU_ROOM[side===1?'maxZ':'minZ']-side*.64},
-      cart:{x:x+1.72,z:bz-.73*side},cartHandle:{x:x+1.84,z:bz-1.17*side}
+      cart:{x:x+1.80,z:bz-1.70*side,rotation:side===1?Math.PI:0},
+      cartHandle:{x:x+1.80,z:bz-1.70*side-.87*side}
     },
     monitor:{x:x-1.35,z:bz+1.03*side},pump:{x:x+1.35,z:bz+1.05*side},
     iv:{x:x+.98,z:bz+1.61*side},tv:{x,z:bz-2.06*side,side}
@@ -32,30 +48,25 @@ export const ICU_BEDS=[-1,1].flatMap((side,row)=>Array.from({length:5},(_,index)
 }));
 const doctorColors=['#6a9eb1','#577d9c','#8b5869','#668773','#8068a0','#8d7d53','#417e83','#54709c'];
 export const ICU_STAFF=Array.from({length:20},(_,index)=>{
-  const doctor=index<8,reception=index>=18,row=Math.floor(index/6);
-  const x=reception?ICU_RECEPTION.x+.99:47.65+row*2.55;
-  const place=index%6,z=ICU_ENTRY_Z+(reception?(index===18?-.91:.91):[-5.85,-3.52,-1.17,1.17,3.52,5.85][place]);
+  const doctor=index<8,reception=index>=18,meeting=index<12,side=index%2===0?-1:1;
+  const seat=reception?{x:42.60,z:z+side*.94,rotation:-Math.PI/2}:
+    meeting?{x:ICU_MEETING.x+side*1.48,z:z+(Math.floor(index/2)-2.5)*1.74,rotation:-side*Math.PI/2}:
+      {x:47.45+Math.floor((index-12)/2)*2.95,z:z+side*7.49,rotation:side===1?Math.PI:0};
+  const x=seat.x+(reception?.63:meeting?side*.61:0);
+  const standZ=seat.z+(reception||meeting?0:-side*.62);
   return {id:doctor?'d'+(index+1):'n'+(index-7),name:doctor?'Bác sĩ':'Điều dưỡng',doctor,reception,
-    gender:index%3===1?'female':'male',shirt:doctor?doctorColors[index]:'#4e9899',x,z,
-    seat:{x:x+.56,z,rotation:-Math.PI/2},wood:!reception&&row===2};
+    gender:index%3===1?'female':'male',shirt:doctor?doctorColors[index]:'#4e9899',x,z:standZ,
+    seat,meeting,wood:!reception&&!meeting};
 });
 export const ICU_FURNITURE=[
   ...ICU_BEDS.flatMap(b=>[
     {x:b.x,z:b.z,halfX:.82,halfZ:1.57},
     {...b.monitor,halfX:.255,halfZ:.29},{...b.pump,halfX:.255,halfZ:.29},
     {...b.iv,halfX:.14,halfZ:.14}]),
-  {x:43.45,z:z-6.72,halfX:1.26,halfZ:.66},
-  {x:43.45,z:z+6.72,halfX:1.26,halfZ:.66},
-  ICU_RECEPTION,...ICU_STAFF.map(({seat})=>({...seat,halfX:.27,halfZ:.27}))
+  ICU_RECEPTION,ICU_MEETING,{x:ICU_BACKUP.x,z:ICU_BACKUP.z,halfX:ICU_BACKUP.depth/2,halfZ:ICU_BACKUP.width/2},
+  ...ICU_STAFF.map(({seat})=>({...seat,halfX:.27,halfZ:.27}))
 ];
 export const ICU_BAG_IDS=Array.from({length:6},(_,i)=>i?'bag'+(i+1):'bag');
-export const ICU_GEAR={
-  medication:{x:43.85,z:z-4.8,width:.65,depth:.48},
-  defib:{x:43.9,z:z+4.5,width:.65,depth:.55},
-  emergency:{x:43.88,z:z+3.55,width:.66,depth:.50},
-  compressor:{x:43.85,z:z-3.8,width:.50,depth:.43},
-  ...Object.fromEntries(ICU_BAG_IDS.map((id,i)=>[id,{x:42.75,z:z+3.34+i*.38,bag:true}]))
-};
 export const ICU_CONDITIONS={normal:'Bình thường',shock:'Sốc - Co giật',arrest:'Ngừng tim'};
 export const icuBed=id=>ICU_BEDS.find(b=>b.id===id);
 const rect=(x,z,box,r=0)=>x>=box.minX+r&&x<=box.maxX-r&&z>=box.minZ+r&&z<=box.maxZ-r;
@@ -82,7 +93,12 @@ export function nearIcuBed(player,bed){
 export function sampleIcuTrack(track,now,home){
   if(!track?.length)return {...home,rotation:home.seat?.rotation??Math.PI/2,
     action:home.reception?'reception':home.seat?'rest':'idle',age:0,speed:0};
-  const step=track.find(item=>now<item.end)??track.at(-1);
+  const step=track.find(item=>now<item.end||item.transport?.holdAt!==undefined)??track.at(-1);
+  if(step.transport){
+    const cart=sampleIcuTransport(step.transport,now);
+    const actor=icuSupplyOffset(cart,0,-ICU_PUSH_BACK);
+    return {...actor,rotation:cart.rotation,action:'pushCart',gear:step.gear,speed:cart.speed,detail:step.detail,age:now-step.start};
+  }
   if(step.path){
     const elapsed=Math.max(0,Math.min(step.end-step.start,now-step.start));
     let distance=step.length*elapsed/Math.max(1,step.end-step.start);
@@ -100,36 +116,59 @@ export function sampleIcuTrack(track,now,home){
 }
 
 // The same cart position drives its visuals and its physical footprint.
-export function sampleIcuCart(track,now){
-  if(!track?.length)return null;
-  const step=track.find(item=>item.gear==='defib'&&item.path&&item.cartFrom&&item.cartTo);
-  if(!step)return null;
-  const person=sampleIcuTrack([step],now,step.position);
-  const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
-  const withHandle={x:person.x+.52*Math.sin(person.rotation),z:person.z+.52*Math.cos(person.rotation)};
-  const enter=ease((now-step.start)/450),exit=ease((step.end-now)/450);
-  const x=step.cartFrom.x+(withHandle.x-step.cartFrom.x)*enter;
-  const z=step.cartFrom.z+(withHandle.z-step.cartFrom.z)*enter;
-  return {x:step.cartTo.x+(x-step.cartTo.x)*exit,z:step.cartTo.z+(z-step.cartTo.z)*exit,
-    rotation:person.rotation,carrying:now>=step.start&&now<step.end};
+export function icuSupplyOffset(point,side,forward){
+  const yaw=point.rotation??0,c=Math.cos(yaw),s=Math.sin(yaw);
+  return {x:point.x+side*c+forward*s,z:point.z-side*s+forward*c,rotation:yaw};
 }
-export function icuCartPosition(state,time){
-  for(const actor of state?.staff??[]){
-    const cart=sampleIcuCart(actor.track,time);
-    if(cart)return cart;
+export function icuDrawerAmount(state,time){
+  if(!state)return 0;
+  const events=Array.isArray(state)?state:[state];
+  const event=events.findLast(entry=>entry.at<=time);
+  if(!event)return events[0]?.from??0;
+  const t=icuEase((time-event.at)/ICU_DRAWER_MS);
+  return event.from+((event.open?1:0)-event.from)*t;
+}
+export function sampleIcuTransport(transport,now){
+  const {points,start,end,length,speed}=transport;
+  if(transport.holdAt!==undefined)now=Math.min(now,transport.holdAt);
+  const first=points[0],last=points.at(-1);
+  if(now>=end)return {...last,speed:0};
+  const elapsed=Math.max(0,now-start),travelMs=length/speed*1000;
+  const facing=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
+  if(elapsed<380)return {...first,rotation:yawMix(first.rotation,facing(first,points[1]),icuEase(elapsed/380)),speed:0};
+  if(elapsed>380+travelMs)return {...last,rotation:yawMix(facing(points.at(-2),last),last.rotation,icuEase((elapsed-380-travelMs)/420)),speed:0};
+  let distance=(elapsed-380)*speed/1000;
+  for(let i=1;i<points.length;i++){
+    const a=points[i-1],b=points[i],len=Math.hypot(b.x-a.x,b.z-a.z);
+    if(distance<=len||i===points.length-1){
+      const t=Math.min(1,distance/Math.max(len,.0001)),yaw=facing(a,b);
+      const previous=i>1?facing(points[i-2],a):yaw;
+      const next=i<points.length-1?facing(b,points[i+1]):yaw;
+      const before=1-icuEase(distance/.27),after=1-icuEase((len-distance)/.27);
+      return {x:mix(a.x,b.x,t),z:mix(a.z,b.z,t),rotation:yawMix(yawMix(yaw,previous,before*.5),next,after*.5),speed};
+    }
+    distance-=len;
   }
-  return state?.patients?.find(p=>p.gear?.defib&&time>=p.gear.defibAt)?.gear.defib??ICU_GEAR.defib;
+  return {...last,speed:0};
+}
+export function icuCartPosition(state,time,id=Object.values(state?.carts??{}).find(cart=>cart.bed||cart.transport)?.id??ICU_CART_IDS[0]){
+  const cart=state?.carts?.[id];
+  return cart?.transport?sampleIcuTransport(cart.transport,time):cart?.point??ICU_SUPPLIES[id];
 }
 export function icuEquipmentBlocked(state,time,x,z,r){
   if(!inIcu(x,z))return false;
-  const cart=icuCartPosition(state,time);
-  return ['medication','emergency','compressor','defib'].some(id=>{
-    const geometry=ICU_GEAR[id],point=id==='defib'?cart:geometry;
-    const dx=x-point.x,dz=z-point.z,angle=point.rotation??0,c=Math.cos(angle),s=Math.sin(angle);
-    const a=Math.max(0,Math.abs(dx*c-dz*s)-geometry.width/2);
-    const b=Math.max(0,Math.abs(dx*s+dz*c)-geometry.depth/2);
-    return a*a+b*b<r*r;
+  return Object.values(ICU_SUPPLIES).some(spec=>{
+    const device=state?.carts?.[spec.id]??state?.backup;
+    const point=spec.id==='backup'?spec:icuCartPosition(state,time,spec.id);
+    const extension=Math.max(0,...(device?.drawers??[]).map(drawer=>icuDrawerAmount(drawer,time)))*(spec.id==='backup'?.38:.36);
+    return icuSupplyBlocked(spec,point,x,z,r,extension);
   });
+}
+export function icuSupplyBlocked(spec,point,x,z,r,extension=0){
+  const dx=x-point.x,dz=z-point.z,c=Math.cos(point.rotation),s=Math.sin(point.rotation);
+  const a=Math.max(0,Math.abs(dx*c-dz*s)-spec.width/2);
+  const b=Math.max(0,Math.abs(dx*s+dz*c-extension/2)-(spec.depth+extension)/2);
+  return a*a+b*b<r*r;
 }
 
 export const ICU_DECK_TRAVEL=.075;
@@ -143,29 +182,45 @@ const between=(time,a,b)=>icuEase((time-a)/(b-a));
 const mix=(a,b,t)=>a+(b-a)*t;
 const yawMix=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
 
-export function planIcuBedApproach(b,from){
-  const goal={x:b.x+1.19,z:b.z-.54*b.side};
-  const clear=(a,b)=>{
-    const steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.10));
-    for(let i=1;i<=steps;i++){
-      if(icuPathBlocked(mix(a.x,b.x,i/steps),mix(a.z,b.z,i/steps),.31))return false;
-    }
-    return true;
-  };
-  let path=[from,goal];
-  if(!clear(from,goal)){
-    const route=findWalkPath(from,goal,(x,z)=>icuPathBlocked(x,z,.31),{...ICU_BOUNDS,step:.20,maxNodes:20000});
-    if(!route?.length)return null;
-    path=[from];
-    for(let start=-1;start<route.length-1;){
-      let next=route.length-1;
-      while(next>start&&!clear(path.at(-1),route[next]))next--;
-      if(next===start)return null;
-      path.push(route[next]);start=next;
-    }
+export function icuTransferPathClear(from,to,blocked){
+  const steps=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.z-from.z)/.08));
+  for(let i=1;i<=steps;i++){
+    if(blocked(mix(from.x,to.x,i/steps),mix(from.z,to.z,i/steps)))return false;
   }
-  const distance=path.slice(1).reduce((sum,point,i)=>sum+Math.hypot(point.x-path[i].x,point.z-path[i].z),0);
-  return {path,distance,ms:Math.max(ICU_BED_TIMING.approach,Math.ceil(distance*610))};
+  return true;
+}
+
+export function icuBedExit(b,side=1){
+  return {...b.approach,x:b.x+1.19*side,y:0,rotation:b.rotation};
+}
+
+export function planIcuBedApproach(b,from,obstacle=()=>false){
+  const blocked=(x,z)=>icuPathBlocked(x,z,.31)||obstacle(x,z,.31);
+  const clear=(a,b)=>icuTransferPathClear(a,b,blocked);
+  let best=null;
+  const closest=from.x<b.x?-1:1;
+  for(const side of [closest,-closest]){
+    const goal={x:b.x+1.19*side,z:b.z-.54*b.side};
+    if(best&&Math.hypot(goal.x-from.x,goal.z-from.z)>=best.distance)continue;
+    const exit=icuBedExit(b,side);
+    if(blocked(goal.x,goal.z)||blocked(exit.x,exit.z)||!clear(goal,exit))continue;
+    let path=[from,goal];
+    if(!clear(from,goal)){
+      const route=findWalkPath(from,goal,blocked,{...ICU_BOUNDS,step:.20,maxNodes:20000});
+      if(!route?.length)continue;
+      path=[from];
+      for(let start=-1;start<route.length-1;){
+        let next=route.length-1;
+        while(next>start&&!clear(path.at(-1),route[next]))next--;
+        if(next===start)break;
+        path.push(route[next]);start=next;
+      }
+      if(path.at(-1)!==route.at(-1))continue;
+    }
+    const distance=path.slice(1).reduce((sum,point,i)=>sum+Math.hypot(point.x-path[i].x,point.z-path[i].z),0);
+    if(!best||distance<best.distance)best={path,distance,side,ms:Math.max(ICU_BED_TIMING.approach,Math.ceil(distance*610))};
+  }
+  return best;
 }
 
 export function icuBedMotion(b,patient,time){
@@ -178,8 +233,9 @@ export function icuBedMotion(b,patient,time){
   const entryDeck=between(age,730,1740)*(1-between(age,5500,m.enter-100));
   const exitDeck=between(age,430,1810)*(1-between(age,m.restoreSecond,m.exit));
   const deck=ICU_DECK_TRAVEL*(exiting?exitDeck:entryDeck);
-  const from=patient.from,to=b.patient,yaw=Math.PI/2;
-  const sideX=b.x+1.19,sideZ=b.z-.54*b.side;
+  const entrySide=patient.approach?.side??1;
+  const from=patient.from,to=b.patient,yaw=entrySide*Math.PI/2;
+  const sideX=b.x+1.19*entrySide,sideZ=b.z-.54*b.side;
   if(!exiting&&age<m.approach){
     const t=between(age,0,m.approach);
     const path=patient.approach?.path??[from,{x:sideX,z:sideZ}];
@@ -194,23 +250,24 @@ export function icuBedMotion(b,patient,time){
     const heading=Math.atan2(b.x-a.x,b.z-a.z);
     const first=yawMix(from.rotation,heading,between(age,0,350));
     return {x:mix(a.x,b.x,fraction),y:mix(from.y,0,t),z:mix(a.z,b.z,fraction),
-      rotation:yawMix(first,yaw,between(age,640,m.approach)),approach:true,age,deck,exiting};
+      rotation:yawMix(first,yaw,between(age,640,m.approach)),approach:true,age,deck,exiting,entrySide};
   }
   if(exiting&&age>=m.standing){
     const t=between(age,m.standing,m.exit);
-    return {x:mix(sideX,b.approach.x,t),y:0,z:mix(sideZ,b.approach.z,t),
-      rotation:yawMix(yaw,b.rotation,t),approach:true,age,deck,exiting};
+    const exit=icuBedExit(b,entrySide);
+    return {x:mix(sideX,exit.x,t),y:0,z:mix(sideZ,exit.z,t),
+      rotation:yawMix(yaw,b.rotation,t),approach:true,age,deck,exiting,entrySide};
   }
   const seat=activeExit?1-between(age,m.restoreSecond,m.standing):between(age,m.approach,m.seated);
   const turn=exiting?1-between(age,m.raised,m.feet-280):between(age,m.removeSecond,m.legs);
   const lay=exiting?1-between(age,0,m.raised):between(age,m.legs-240,m.shoulders);
   const settle=exiting?1:between(age,m.shoulders,m.enter);
   const rotate=Math.max(turn,lay);
-  const x=mix(mix(sideX,b.x+.67,seat),to.x,turn);
+  const x=mix(mix(sideX,b.x+.67*entrySide,seat),to.x,turn);
   const z=mix(sideZ,to.z,turn);
   const exitMove=exiting&&time>=patient.exitAt;
   return {x,y:0,z,rotation:yawMix(yaw,to.rotation,rotate),seat,turn,lay,settle,age,deck,exiting,exitMove,
-    stable:!exiting&&age>=m.enter,sideX,sideZ};
+    stable:!exiting&&age>=m.enter,sideX,sideZ,entrySide};
 }
 
 export function icuBedFootwear(motion,index){

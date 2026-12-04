@@ -1,5 +1,6 @@
 import {playbackCapabilities} from './public/js/media-sources.js';
 const THREE_HOURS=10800;
+export const REPLAY_WAIT_MS=30_000;
 export const defaultHostPlayback={enabled:true,back:true,live:true,replaceFormer:true};
 
 export function currentPlaybackPosition(state,now=Date.now()){
@@ -12,8 +13,24 @@ export function currentPlaybackPosition(state,now=Date.now()){
 }
 
 function active(media,now){
-  return {media,videoId:media?.videoId||'',playing:!!media,time:0,liveDelay:0,
+  return {media,videoId:media?.videoId||'',playing:!!media,time:media?.startTime??0,liveDelay:0,
     playbackRate:1,updatedAt:now,streamStatus:media?'connecting':'idle'};
+}
+
+export function planCinemaCompletion(room,now=Date.now(),replayEligible=true){
+  const planned=planCinemaAction(room,{action:'skip'},{automatic:true},now);
+  const completed=room.video.media;
+  if(replayEligible&&!planned.video.media&&completed?.duration>0&&playbackCapabilities(completed).seek){
+    planned.video={...planned.video,replayAt:now+REPLAY_WAIT_MS,replayMedia:completed,streamStatus:'replay-wait'};
+  }
+  return planned;
+}
+
+export function planCinemaReplay(room,now=Date.now()){
+  const {video}=room;
+  if(!video.replayMedia||now<video.replayAt||room.queue.length)return null;
+  return {video:{...active(video.replayMedia,video.replayAt),automaticReplay:true},queue:room.queue,
+    hostPlayback:room.hostPlayback,playbackRevision:room.playbackRevision+1};
 }
 
 export function planCinemaAction(room,data,{admin=false,host=false,hostReplacement=false,newMedia=null,automatic=false}={},now=Date.now()){
@@ -50,7 +67,8 @@ export function planCinemaAction(room,data,{admin=false,host=false,hostReplaceme
   }else if(command==='add'||command==='replace'){
     if(!newMedia)return denied('UNSUPPORTED_MEDIA');
     if(command==='add'){
-      if(!state.media&&host)state=active(newMedia,now);
+      if(state.automaticReplay&&data.replay==='skip'&&(admin||host&&policy.enabled))state=active(newMedia,now);
+      else if(!state.media&&host)state=active(newMedia,now);
       else {
         if(queue.length>=30)return denied('QUEUE_FULL');
         queue.push(newMedia);
@@ -100,19 +118,20 @@ export function planCinemaAction(room,data,{admin=false,host=false,hostReplaceme
     if(command==='resume'||command==='restart'||(command==='live'&&admin))state.playing=true;
     state.streamStatus=state.playing?'playing':'paused';
   }else return denied('INVALID_COMMAND');
+  if(command!=='add'&&state.replayAt)state=active(null,now);
   return {ok:true,video:state,queue,hostPlayback,playbackRevision:revision+1};
 }
 
 export function applyMediaObservation(media,data){
   if(!media||media.id!==data?.mediaId)return null;
   const next={...media};
-  if(media.type==='hls'&&typeof data.live==='boolean'){
+  if(['hls','dash'].includes(media.type)&&typeof data.live==='boolean'){
     next.live=data.live;
     next.liveWindow=data.live?Math.max(0,Math.min(THREE_HOURS,Math.floor(Number(data.liveWindow)||0))):0;
     if(data.live)delete next.duration;
   }
-  if(next.live!==true&&['video','direct','hls'].includes(media.type)&&
-      (media.type!=='hls'||next.live===false)&&!media.duration){
+  if(next.live!==true&&playbackCapabilities({...next,live:false}).seek&&
+      (!['hls','dash'].includes(media.type)||next.live===false)&&!media.duration){
     const duration=Number(data.duration);
     if(duration>0&&duration<172800)next.duration=duration;
   }

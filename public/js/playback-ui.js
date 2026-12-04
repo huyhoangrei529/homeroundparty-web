@@ -157,10 +157,11 @@ export function createCinemaManager(){
     policy.append(button('Lưu quyền',()=>send('policy',{
       policy:Object.fromEntries(Object.entries(flags).map(([key,check])=>[key,check.checked]))
     })));
-    const source=el('section',null,'admin-card'),form=el('div',null,'admin-action');
+    const source=el('section',null,'admin-card'),form=el('div',null,'admin-action admin-source-form');
     const url=textInput('URL HTTPS hoặc mã YouTube'),title=textInput('Tiêu đề');
     const live=el('input');live.type='checkbox';
-    const liveLabel=el('label','Nguồn YouTube trực tiếp nếu metadata chưa có ');liveLabel.append(live);
+    const liveLabel=el('label',null,'admin-live-source');
+    liveLabel.append(live,el('span','Nguồn YouTube trực tiếp nếu metadata chưa có'));
     const sourceAction=action=>{
       const detected=detectMediaSource(url.input.value);
       if(detected.kind==='unsupported'){message.textContent=playbackError('UNSUPPORTED_MEDIA');return;}

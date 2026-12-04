@@ -1,27 +1,29 @@
 import {ICU_BED_TIMING} from './t1-icu-layout.js';
 
 // Fictional event and animation configuration. Times do not represent treatment intervals.
+export const ICU_MEDICATION_PROPS={shockMed1:'Diazepam',shockMed2:'Levetiracetam',
+  arrestMed1:'Adrenaline',arrestMed2:'Adrenaline',amio1:'Amiodarone',amio2:'Amiodarone'};
 export const ICU_CONFIG={
   enterMs:ICU_BED_TIMING.enter,leaveMs:ICU_BED_TIMING.exit,releaseMs:ICU_BED_TIMING.release,monitorHz:12,vitalInterval:12000,compressionMs:570,ventilationMs:930,
   arrestRhythms:['vf','pvt','asystole','pea'],
   taskPriority:{emergency:30,release:20,preparation:10},
   shock:[
-    {id:'shockAssess',ms:1800,line:'Kiểm tra tín hiệu mô phỏng.',speaker:'d1'},
-    {id:'shockMed1',ms:2700,line:'Diazepam 0,2 mg/kg tĩnh mạch chậm',speaker:'d1',med:true},
-    {id:'shockMed2',ms:2600,line:'Levetiracetam 3000 mg tĩnh mạch',speaker:'d2',med:true},
-    {id:'recovery',ms:6600,line:'Chỉ số mô phỏng đang ổn định.',speaker:'d2'}
+    {id:'shockAssess',ms:1800,line:'Kiểm tra tín hiệu.',speaker:'d1'},
+    {id:'shockMed1',ms:2700,line:'Diazepam 0,2 mg/kg TM chậm',speaker:'d1',med:true},
+    {id:'shockMed2',ms:2600,line:'Levetiracetam 3000 mg TM',speaker:'d2',med:true},
+    {id:'recovery',ms:6600,line:'Chỉ số đang ổn định.',speaker:'d2'}
   ],
   arrest:[
-    {id:'resuscitation',ms:6000,line:'Bắt đầu kịch bản hồi sức.',speaker:'d1',bag:true},
-    {id:'arrestMed1',ms:5400,line:'1 mg Adrenaline tĩnh mạch',speaker:'d2',med:true},
+    {id:'resuscitation',ms:6000,line:'Bắt đầu cấp cứu hồi sức.',speaker:'d1',bag:true},
+    {id:'arrestMed1',ms:5400,line:'1 mg Adrenaline TM/IO',speaker:'d2',med:true},
     {id:'arrestMed2',ms:6100,line:'1 mg Adrenaline lần hai',speaker:'d2',med:true},
-    {id:'defibPrep',ms:2800,line:'Chuẩn bị máy khử rung tim',speaker:'d2',cart:true},
-    {id:'defib1',ms:12000,defib:true,shockRhythms:['vf','pvt']},
+    {id:'defibPrep',ms:2800,line:'Chuẩn bị máy khử rung tim',speaker:'d2',cart:true,energy:200},
+    {id:'defib1',ms:12000,defib:true,energy:200,shockRhythms:['vf','pvt']},
     {id:'amio1',ms:5400,line:'Amiodarone 300 mg TM/IO',speaker:'d1',med:true,eligible:true},
-    {id:'defib2',ms:12000,defib:true,shockRhythms:['vf','pvt']},
+    {id:'defib2',ms:12000,defib:true,energy:300,shockRhythms:['vf','pvt']},
     {id:'amio2',ms:5400,line:'Amiodarone 150 mg TM/IO',speaker:'d1',med:true,eligible:true},
-    {id:'defib3',ms:12000,defib:true,shockRhythms:['vf','pvt']},
-    {id:'recovery',ms:7400,line:'Đã khôi phục tuần hoàn mô phỏng. Kiểm tra lại.',speaker:'d2'}
+    {id:'defib3',ms:12000,defib:true,energy:300,shockRhythms:['vf','pvt']},
+    {id:'recovery',ms:7400,line:'Đã khôi phục tuần hoàn. Kiểm tra lại.',speaker:'d2'}
   ]
 };
 // Choreography markers are relative to the assigned NPC action track.
@@ -84,7 +86,6 @@ export function icuVitals(patient,now,config=ICU_CONFIG){
     perfusion=1-t;
     values=mix(base,{hr:rhythm==='pvt'?178:rhythm==='pea'?57:0,pr:0,sys:0,dia:0,sp:0},t);
     signal=t<.68;measurable=t<.82;
-    values.sys=base.sys;values.dia=base.dia;
   }else if(patient.condition==='recovering'){
     const t=clampIcu(age/6000);
     const previous=patient.recoveryFrom??base;
@@ -100,7 +101,8 @@ export function icuVitals(patient,now,config=ICU_CONFIG){
     values={hr,pr:hr,sys:Math.round(base.sys+cuff*2),dia:Math.round(base.dia+cuff),sp:Math.round(Math.min(100,base.sp+Math.sin(t*.57)))};
   }
   const rounded=Object.fromEntries(Object.entries(values).map(([k,v])=>[k,Math.round(v)]));
-  return {...rounded,signal,measurable,rhythm,perfusion,alarm:patient.condition==='shock'||patient.condition==='arrest'};
+  return {...rounded,signal,measurable,rhythm,perfusion,flatEcg:rhythm==='asystole'&&rounded.hr===0,
+    alarm:patient.condition==='shock'||patient.condition==='arrest'};
 }
 export function icuCpr(now,since,config=ICU_CONFIG){
   const compression=30*config.compressionMs,cycle=compression+2*config.ventilationMs,elapsed=Math.max(0,now-since);
@@ -110,15 +112,18 @@ export function icuCpr(now,since,config=ICU_CONFIG){
     ventilations:cycles*2+(ventilation?Math.floor((position-compression)/config.ventilationMs):0),
     ventilation,phase:ventilation?(position-compression)%config.ventilationMs/config.ventilationMs:position%config.compressionMs/config.compressionMs};
 }
+export const icuVentilationAmount=cycle=>cycle?.ventilation?Math.sin(Math.PI*cycle.phase)**2:0;
 
 export function icuCprTime(patient,time){
   if(!patient.cprSince)return null;
   const defib=patient.defib;
   const paused=defib?Math.max(0,Math.min(time,defib.resumeAt)-defib.clearAt):0;
   const firstBreath=patient.bagHoldAt??(patient.cprSince+30*ICU_CONFIG.compressionMs);
-  const waiting=patient.gear?.bag?Math.max(0,Math.min(time,(patient.bagAt??Infinity)+850)-firstBreath):0;
+  const waiting=patient.gear?.bag||patient.bagRetryAt!=null?
+    Math.max(0,Math.min(time,(patient.bagAt??Infinity)+850)-firstBreath):0;
   return (patient.handoverAt??time)-paused-waiting;
 }
 export function icuCprActive(patient,time){
-  return Boolean(patient.cprSince)&&(!patient.defib||time<patient.defib.clearAt||time>=patient.defib.resumeAt);
+  return Boolean(patient.cprSince)&&patient.handoverAt==null&&
+    (!patient.defib||time<patient.defib.clearAt||time>=patient.defib.resumeAt);
 }

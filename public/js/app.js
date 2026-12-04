@@ -1,11 +1,14 @@
-import {World3D} from './scene3d.js?v=20261202-01';
+import {attachDash} from './dash-player.js';
+import {loadVimeoPlayer} from './vimeo-player.js';
+import {World3D} from './scene3d.js?v=20261204-03';
+import {mountMobileControls} from './touch-controls.js?v=20261204-05';
 import {inIcu,ICU_CONDITIONS} from './t1-icu-layout.js';
 import {CHEST_FADE,POSTURE_ACTIONS,postureTarget,postureBusy} from './character-postures.js';
 import {oxygenBreathing,oxygenCanSit,oxygenNear} from './oxygen.js?v=4';
-import {isValidVideoId,shouldTransmitMovement,liveChatForMedia,normalizeSeatId,rowJSeatIds,SEAT_MAP_COLUMNS,CINEMA_ROOM_IDS} from './shared.js?v=20261127-04';
+import {isValidVideoId,shouldTransmitMovement,liveChatForMedia,normalizeSeatId,rowJSeatIds,SEAT_MAP_COLUMNS,CINEMA_ROOM_IDS} from './shared.js?v=20261204-03';
 import {detectMediaSource,playbackCapabilities} from './media-sources.js?v=20261127-02';
-import {drawPlaybackCurrent,drawPlaybackQueue,playbackError} from './playback-ui.js?v=20261127-04';
-import {createModerationUi} from './moderation-ui.js?v=20261128-02';
+import {drawPlaybackCurrent,drawPlaybackQueue,playbackError} from './playback-ui.js?v=20261203-04';
+import {createModerationUi} from './moderation-ui.js?v=20261203-04';
 import {T1_CINEMA_ID,isT1Action,t1CinemaSettings,t1ActionEnabled} from './t1-cinema.js';
 import {EVENT_TIME_ZONE} from './event-items.js?v=20261128-01';
 import {applyHlsVideoQuality} from './video-quality.js';
@@ -13,7 +16,7 @@ import {effectRank,BURSTS} from './cinema-effects.js?v=1';
 const $=id=>document.getElementById(id), socket=io({autoConnect:false});
 let shopCatalog=[],shopOwned=[],shopCoins=0,shopWalletRevision=-1,shopCategory='all',pendingOutfit=null,wardrobeOnly=false,wardrobeSelection='';
 let plazaOwnerAccess=false;
-let chatMode='cinema',pendingChatImage='',volumeLevel=Number(localStorage.getItem('epartyVolume')??70),volumeMuted=localStorage.getItem('epartyMuted')==='true',world, currentRoom='plaza', roomState=null, playerId=null, rooms=[], moveTimer=0, lastSentMovement=null, profileReady=false, selectedRoomId='', mediaTab='video',mediaIntent='play',savedAvatar={gender:'male',skin:'#e6b38a',outfit:'#f2eee6',shirtColor:'#f2eee6',pantsColor:'#17202d',skirtColor:'#102b50',shortsColor:'#102b50',stripeColor:'#f2eee6',shoeColor:'#f5f0e7',hairColor:'#17263a',eyeColor:'#392719',faceShape:'round',hairstyle:'short',femaleHairStyle:'long',eyeStyle:'round',outfitStyle:'casual',accessory:'none',marking:'',markingColor:'#ffffff',showMarking:true,outfitId:'default',equippedItems:[],jacketColor:'#c8102e',femaleLowerOutfit:'skirt',tieColor:'#142750',formalShoesColor:'#17191d',muHomeColor:null,muAwayColor:null,muHomeShortsColor:null,muAwayShortsColor:null,muJerseyNumber:'',muShortsNumber:''},videoState={videoId:'',playing:false,time:0,updatedAt:Date.now(),media:null,playbackRate:1},ytPlayer=null,activeVideoId='',mediaLoadToken=0,meshVideo=null,hlsPlayer=null,webrtcPeer=null,webrtcSessionUrl='',webrtcRetryTimer=0,playbackSyncAt=0,towerVideoState=null,activeTowerSource='';
+let chatMode='cinema',pendingChatImage='',volumeLevel=Number(localStorage.getItem('epartyVolume')??70),volumeMuted=localStorage.getItem('epartyMuted')==='true',world, currentRoom='plaza', roomState=null, playerId=null, rooms=[], moveTimer=0, lastSentMovement=null, profileReady=false, mediaTab='video',mediaIntent='play',savedAvatar={gender:'male',skin:'#e6b38a',outfit:'#f2eee6',shirtColor:'#f2eee6',pantsColor:'#17202d',skirtColor:'#102b50',shortsColor:'#102b50',stripeColor:'#f2eee6',shoeColor:'#f5f0e7',hairColor:'#17263a',eyeColor:'#392719',faceShape:'round',hairstyle:'short',femaleHairStyle:'long',eyeStyle:'round',outfitStyle:'casual',accessory:'none',marking:'',markingColor:'#ffffff',showMarking:true,outfitId:'default',equippedItems:[],jacketColor:'#c8102e',femaleLowerOutfit:'skirt',tieColor:'#142750',formalShoesColor:'#17191d',muHomeColor:null,muAwayColor:null,muHomeShortsColor:null,muAwayShortsColor:null,muJerseyNumber:'',muShortsNumber:''},videoState={videoId:'',playing:false,time:0,updatedAt:Date.now(),media:null,playbackRate:1},ytPlayer=null,activeVideoId='',mediaLoadToken=0,meshVideo=null,hlsPlayer=null,webrtcPeer=null,webrtcSessionUrl='',webrtcRetryTimer=0,towerVideoState=null;
 let wardrobeReturnToProfile=false,activeLowerColorTarget='',joinSequence=0,joinPendingRoom='';
 const floatingChatSeenIds=new Set();
 let ownChatIds=new Set();
@@ -39,7 +42,7 @@ let videoQuality=localStorage.getItem('epartyVideoQuality')==='performance'?'per
 function refreshVideoQualityStatus(){
   const status=$('videoQualityStatus');
   const plaza=currentRoom==='plaza';
-  const media=plaza?towerVideoState?.media:videoState.media;
+  const media=plaza?towerVideoState?.faces?.[world?.towerAudio?.source]?.media??towerVideoState?.faces?.north.media:videoState.media;
   const type=media?.type||(plaza&&world?.towerRenderMode==='youtube'?'video':'');
   const players=plaza?[...world.towerScreens?.values()||[]].map(face=>face.feed?.hls):[hlsPlayer];
   if(type==='video'||type==='livestream')status.textContent='YouTube tự chọn chất lượng phát phù hợp với kết nối.';
@@ -55,7 +58,7 @@ function refreshVideoQualityStatus(){
 function syncVideoQuality(){
   world.setTowerVideoQuality(videoQuality);
   applyHlsVideoQuality(hlsPlayer,videoQuality);
-  $('graphicsQualityLabel').textContent=videoQuality==='high'?'Ưu tiên độ nét':'Ưu tiên nhẹ';
+  $('graphicsQualityLabel').textContent=videoQuality==='high'?'Ưu tiên nét':'Ưu tiên nhẹ';
   graphicsMenu.querySelectorAll('[data-graphics]').forEach(option=>
     option.setAttribute('aria-pressed',String(option.dataset.graphics===videoQuality)));
 }
@@ -110,7 +113,7 @@ const modalIds=['loginModal','rulesModal','roomsModal','adminModal','chatReportM
 const panelTriggers={
   loginModal:['googleSignIn'],rulesModal:['[data-panel="policy"]'],roomsModal:['roomsBtn','roomsFunction','cinemaRoomPicker','ticketBtn'],
   adminModal:['adminBtn'],profileModal:['profileBtn'],shopModal:['shopFunction','[data-panel="shop"]','wardrobeFunction'],
-  supportModal:['[data-panel="support"]'],mediaModal:['cinemaSubmitBtn','towerMediaBtn','chooseVideo','queueAddBtn'],
+  supportModal:['[data-panel="support"]'],mediaModal:['cinemaSubmitBtn','chooseVideo','queueAddBtn'],towerMediaModal:['towerMediaBtn'],
   queueModal:['queueFunction','queueBtn'],bugReportModal:['reportFunction','[data-panel="report"]'],
   contactCinemaModal:['contactCinemaBtn','[data-panel="contact"]'],shareCinemaModal:['shareCinemaBtn'],
   seatMap:['seatsFunction','seatsBtn'],ownerPanel:['ownerFunction'],optionsPanel:['optionsFunction'],
@@ -164,6 +167,7 @@ function closePanelOutside(event){
       ($('chatBox').contains(event.target)||bottomBar.querySelector('.inline-chat').contains(event.target)||
         $('gatheringChatBtn').contains(event.target)))return;
   if(content.contains(event.target)||triggersFor(activeFunctionalPanel).some(trigger=>trigger.contains(event.target)))return;
+  if(event.pointerType==='touch')event.dismissedGameplayPanel=true;
   hideFunctionalPanel(activeFunctionalPanel);
 }
 document.addEventListener('pointerdown',closePanelOutside,true);
@@ -185,6 +189,10 @@ const moderationUi=createModerationUi({
 const initialQuery = new URLSearchParams(location.search);
 let authResult = initialQuery.get('auth');
 let INVITED_ROOM_ID = CINEMA_ROOM_IDS.includes(initialQuery.get('room')) ? initialQuery.get('room') : '';
+const T1_INVITATION_KEY='homeground-t1-invitation';
+if(INVITED_ROOM_ID===T1_CINEMA_ID&&/^[\w-]{43}$/.test(initialQuery.get('invite')??'')){
+  sessionStorage.setItem(T1_INVITATION_KEY,initialQuery.get('invite'));
+}
 let resumeCinema = sessionStorage.getItem(PENDING_CINEMA)||'';
 if (!CINEMA_ROOM_IDS.includes(resumeCinema)) resumeCinema = '';
 if (authResult) {
@@ -335,10 +343,6 @@ function openRules() {
 function enterCurrentRoom() {
   const wanted = resumeCinema || INVITED_ROOM_ID || currentRoom;
   resumeCinema = '';
-  if(wanted===T1_CINEMA_ID&&rooms.find(room=>room.id===wanted)?.open===false){
-    closedCinemaEntry();
-    return;
-  }
   if (!authenticated && CINEMA_ROOM_IDS.includes(wanted)) {
     join('plaza',false,wanted);
   } else {
@@ -461,6 +465,10 @@ function toast(msg){const el=$('toast');el.textContent=msg;el.classList.add('sho
 function openModal(id){
   if(policyGate.open)return;
   if(platformRestricted&&id!=='accessRestrictionModal')return;
+  if(id==='roomsModal'){
+    if($(id).classList.contains('hidden'))selectedRoomId='';
+    renderRooms();
+  }
   setFunctionalPanel(id);
 }
 function closeModals({discardProfile=false}={}){
@@ -473,28 +481,30 @@ function closeModals({discardProfile=false}={}){
   pendingOutfit=null;world?.disposeAvatarPreview();
   if(supportOpen)document.querySelector('[data-panel="support"]').focus();
 }
-function syncTowerControls(){const allowed=currentRoom==='plaza'&&plazaOwnerAccess;$('towerMediaBtn').classList.toggle('hidden',!allowed);$('towerPlayBtn').classList.toggle('hidden',!allowed);}
+function syncTowerControls(){const allowed=currentRoom==='plaza'&&plazaOwnerAccess;$('towerMediaBtn').classList.toggle('hidden',!allowed);}
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>closeModals());
 function forgetT1Invitation(){
+  sessionStorage.removeItem(T1_INVITATION_KEY);
   if(resumeCinema===T1_CINEMA_ID)resumeCinema='';
   if(sessionStorage.getItem(PENDING_CINEMA)===T1_CINEMA_ID)sessionStorage.removeItem(PENDING_CINEMA);
   if(INVITED_ROOM_ID!==T1_CINEMA_ID)return;
   INVITED_ROOM_ID='';
   const url=new URL(location.href);
   url.searchParams.delete('room');
+  url.searchParams.delete('invite');
   history.replaceState(null,'',url.pathname+url.search+url.hash);
 }
 function closedCinemaEntry(){
   forgetT1Invitation();
   if(currentRoom===T1_CINEMA_ID)join('gathering',false,'',true);
   else if(!world.local)join('plaza',false,'',true);
-  else toast('Rạp T1 hiện đang đóng.');
+  else toast('Rạp T1 đang ẩn. Hãy dùng liên kết mời còn hiệu lực.');
 }
 function join(roomId,authorized=false,loginAfterEntry='',closedT1=false){
   if(platformRestricted||pendingPolicy)return;
   const cinema = CINEMA_ROOM_IDS.includes(roomId);
   if(cinema&&!authenticated){showLogin(roomId);return;}
-  if(cinema&&!authorized){socket.emit('ticket:buy',{roomId},res=>{if(!res?.ok){if(res?.error==='AUTH_REQUIRED'){refreshCinemaSession(roomId);return;}if(res?.error==='CINEMA_CLOSED'){closedCinemaEntry();return;}toast(res?.error==='SEATS_FULL'?'Rạp đã hết ghế':res?.error==='ROOM_FULL'?'Phòng đã đầy':'Không cấp được vé vào phòng');return;}toast('Đã xác nhận vé vào cửa miễn phí');join(roomId,true);});return;}
+  if(cinema&&!authorized){socket.emit('ticket:buy',{roomId,invitation:roomId===T1_CINEMA_ID?sessionStorage.getItem(T1_INVITATION_KEY):null},res=>{if(!res?.ok){if(res?.error==='AUTH_REQUIRED'){refreshCinemaSession(roomId);return;}if(res?.error==='CINEMA_CLOSED'){closedCinemaEntry();return;}toast(res?.error==='SEATS_FULL'?'Rạp đã hết ghế':res?.error==='ROOM_FULL'?'Phòng đã đầy':'Không cấp được vé vào phòng');return;}join(roomId,true);});return;}
   if(joinPendingRoom===roomId)return;if(currentRoom!==roomId){closeModals();clearFloatingChatMessages();}const request=++joinSequence;joinPendingRoom=roomId;lastSentMovement=null;$('chatBox').classList.add('hidden');$('seatMap').classList.add('hidden');
   socket.emit('player:join',{roomId},res=>{
     if(request!==joinSequence)return;joinPendingRoom='';if(!res?.ok){if(res?.error==='AUTH_REQUIRED'){refreshCinemaSession(roomId);return;}if(res?.error==='CINEMA_CLOSED'){closedCinemaEntry();return;}if(closedT1&&roomId==='gathering'&&res?.error==='ROOM_FULL'){join('plaza',false,'',true);return;}toast(res?.error==='ROOM_FULL'?'Phòng đã đầy':res?.error==='TICKET_REQUIRED'?'Vé đã hết hạn, hãy chọn rạp lại':'Không thể vào phòng');return;}
@@ -503,16 +513,13 @@ function join(roomId,authorized=false,loginAfterEntry='',closedT1=false){
     if(roomId!==currentRoom&&(roomId==='gathering'||currentRoom==='gathering')){
       $('inlineChatInput').value=$('chatInput').value='';pendingChatImage='';
     }
-    if(roomId===INVITED_ROOM_ID){INVITED_ROOM_ID='';history.replaceState(null,'',location.pathname+location.hash);}if(currentRoom==='plaza'){activeTowerSource='';towerVideoState=null;}currentRoom=roomId;roomState=res.room;playerId=res.player.id;plazaOwnerAccess=res.plazaOwner===true;syncTowerControls();closeModals();world.resetControls();world.setMode(cinema?'cinema':roomId,roomId,res.player);if(roomId==='plaza'&&!authenticated)world.showGuestPlazaOverview();const local=world.createAvatar(playerId,res.player.name,res.player.color,true);local.position.set(res.player.x,res.player.y??0,res.player.z);local.userData.local=true;local.rotation.y=res.player.rotation||0;local.userData.rotation=res.player.rotation||0;$('nameInput').value=res.player.name;document.getElementById('app').classList.toggle('cinema-mode',cinema);$('app').classList.toggle('gathering-mode',roomId==='gathering');updateRoomToolbars();$('cinemaQuickActions').classList.toggle('hidden',!cinema);$('homeBtn').querySelector('span').textContent=roomId==='gathering'?'Về quảng trường':'Phòng chờ';$('homeBtn').title=$('homeBtn').querySelector('span').textContent;
+    if(roomId===INVITED_ROOM_ID){INVITED_ROOM_ID='';history.replaceState(null,'',location.pathname+location.hash);}if(currentRoom==='plaza'){towerVideoState=null;}currentRoom=roomId;roomState=res.room;playerId=res.player.id;plazaOwnerAccess=res.plazaOwner===true;syncTowerControls();closeModals();world.resetControls();world.setMode(cinema?'cinema':roomId,roomId,res.player);if(roomId==='plaza'&&!authenticated)world.showGuestPlazaOverview();const local=world.createAvatar(playerId,res.player.name,res.player.color,true);local.position.set(res.player.x,res.player.y??0,res.player.z);local.userData.local=true;local.rotation.y=res.player.rotation||0;local.userData.rotation=res.player.rotation||0;$('nameInput').value=res.player.name;document.getElementById('app').classList.toggle('cinema-mode',cinema);$('app').classList.toggle('gathering-mode',roomId==='gathering');updateRoomToolbars();$('cinemaQuickActions').classList.toggle('hidden',!cinema);$('homeBtn').querySelector('span').textContent=roomId==='gathering'?'Về quảng trường':'Phòng chờ';$('homeBtn').title=$('homeBtn').querySelector('span').textContent;
+    if(roomId==='plaza')world.setCinemaAvailability(listedCinemas());
     showFunctionUi();
     if(!cinema){$('cinemaPanel').classList.add('hidden');$('ticketCard').classList.remove('nearby');$('heroTitle').innerHTML='Hẹn nhau<br>dưới ánh đèn.';$('heroDesc').textContent='Gặp bạn bè, khám phá quảng trường và chọn một rạp cùng xem.';$('roomHud').style.display='none';}else{$('cinemaPanel').classList.remove('hidden');$('roomHud').style.display='none';}
     applySnapshot(res.room,true);world.ensureLocalAvatarVisible();requestAnimationFrame(()=>{if(currentRoom===roomId&&playerId===res.player.id)world.ensureLocalAvatarVisible();});world.focusControls();
     toast(closedT1?'Rạp T1 đã đóng · Bạn đang ở '+res.room.name:'Đã vào '+res.room.name);
     if (loginAfterEntry) {
-      if(loginAfterEntry===T1_CINEMA_ID&&rooms.find(room=>room.id===T1_CINEMA_ID)?.open===false){
-        closedCinemaEntry();
-        return;
-      }
       const messages={cancelled:'Bạn đã hủy đăng nhập.',failed:'Đăng nhập chưa hoàn tất. Hãy thử lại.'};
       showLogin(loginAfterEntry,messages[authResult]||'');
     } else if (roomId==='plaza' && authResult && !authenticated && authResult!=='success') {
@@ -521,7 +528,7 @@ function join(roomId,authorized=false,loginAfterEntry='',closedT1=false){
     }
     authResult = null;
   });
-}function applySnapshot(s,syncVideo=false){roomState=s;syncEventEquipment(s.eventEquipment);syncCinemaEffects(s.effects);syncOxygen(s.oxygen);world.icu?.sync(s.icu);world.syncT1Doors(s.sideDoors);refreshIcuUi();world.syncEmoteClock(s.serverTime);syncTowerControls();if(currentRoom==='plaza'&&s.towerVideo)applyTowerVideo(s.towerVideo);$('roomCount').textContent=`${s.count} / ${s.capacity} người`;syncCinemaRoomInfo(s);$('heroOnline').textContent=s.count;for(const p of s.players){if(p.id===playerId){if(p.avatar)world.setAvatarAppearance(world.local,p.avatar);syncPlayerSeat(p);if(p.emote?.emote)world.playEmote(p.id,p.emote);continue;}if(!world.remote.has(p.id))world.addRemote(p);world.setRemotePosition(p);if(p.avatar)world.setAvatarAppearance(world.remote.get(p.id),p.avatar);}for(const id of [...world.remote.keys()])if(!s.players.some(p=>p.id===id))world.removeRemote(id);world.setSeatOccupancy(s.seats,s.benches);if(!$('seatMap').classList.contains('hidden'))renderSeats();updateChatModes();renderChat(chatMode==='live'?currentLiveChat(s):(s.chat||[]));if(syncVideo)applyVideo(!CINEMA_ROOM_IDS.includes(currentRoom)?{videoId:'',playing:false,time:0,updatedAt:Date.now(),media:null}:(s.video||{videoId:'',playing:false,time:0,updatedAt:Date.now(),media:null}));renderQueue();refreshPlaybackControls();}
+}function applySnapshot(s,syncVideo=false){roomState=s;syncEventEquipment(s.eventEquipment);syncCinemaEffects(s.effects);syncOxygen(s.oxygen);world.icu?.sync(s.icu);world.syncT1Doors(s.sideDoors);refreshIcuUi();world.syncEmoteClock(s.serverTime);syncTowerControls();if(currentRoom==='plaza'&&s.towerVideo)applyTowerVideo(s.towerVideo);$('roomCount').textContent=`${s.count} / ${s.capacity} người`;syncCinemaRoomInfo(s);$('heroOnline').textContent=s.count;for(const p of s.players){if(p.id===playerId){if(p.avatar)world.setAvatarAppearance(world.local,p.avatar);syncPlayerSeat(p);if(p.emote?.emote)world.playEmote(p.id,p.emote);continue;}if(!world.remote.has(p.id))world.addRemote(p);world.setRemotePosition(p);if(p.avatar)world.setAvatarAppearance(world.remote.get(p.id),p.avatar);}for(const id of [...world.remote.keys()])if(!s.players.some(p=>p.id===id))world.removeRemote(id);world.setSeatOccupancy(s.seats,s.benches,s.footrests);if(!$('seatMap').classList.contains('hidden'))renderSeats();updateChatModes();renderChat(chatMode==='live'?currentLiveChat(s):(s.chat||[]));if(syncVideo)applyVideo(!CINEMA_ROOM_IDS.includes(currentRoom)?{videoId:'',playing:false,time:0,updatedAt:Date.now(),media:null}:(s.video||{videoId:'',playing:false,time:0,updatedAt:Date.now(),media:null}));renderQueue();refreshPlaybackControls();}
 function syncCinemaRoomInfo(room){
   if(!room||!CINEMA_ROOM_IDS.includes(room.id))return;
   const role=canAdminPlayback()?'admin':room.hostId===playerId?'host':'guest';
@@ -534,44 +541,73 @@ function syncCinemaRoomInfo(room){
   label.textContent={admin:'Quản trị',host:'Chủ phòng',guest:'Khách'}[role];
 }
 function listedCinemas(){
-  return rooms.filter(room=>room.id!==T1_CINEMA_ID||room.open!==false);
+  return rooms.filter(room=>room.id!==T1_CINEMA_ID||room.open!==false||canAdminPlayback());
+}
+let selectedRoomId='';
+function canSelectCinema(room){
+  return room.available||(room.id===T1_CINEMA_ID&&room.open===false&&canAdminPlayback()&&
+    room.count<room.capacity&&room.availableSeats>0);
 }
 function renderRooms(list=listedCinemas()){
-  if(selectedRoomId&&!list.some(room=>room.id===selectedRoomId)){
-    selectedRoomId='';
-    $('confirmTicket').disabled=true;
-    $('selectedRoomSummary').textContent='Chọn một rạp để xem thông tin vé.';
-  }
-  const root=$('roomCards');
+  const root=$('roomCards'),graphical=currentRoom==='plaza';
+  const focused=document.activeElement?.dataset.roomId;
+  $('roomsModal').classList.toggle('plaza-room-picker',graphical);
+  $('roomsTitle').textContent=graphical?'Tối nay, tụi mình xem gì?':'Danh sách phòng';
+  $('roomsDescription').textContent=graphical?'Chọn một rạp và gặp những người bạn mới cùng sở thích.':'Chọn một rạp để vào cùng bạn bè.';
+  const selected=graphical?list.find(room=>room.id===selectedRoomId&&canSelectCinema(room)):null;
+  selectedRoomId=selected?.id||'';
+  $('roomConfirm').classList.toggle('hidden',!graphical);
+  $('confirmTicket').disabled=!selected;
+  $('selectedRoomSummary').textContent=selected
+    ?`${selected.name} · vé vào cửa miễn phí · ${selected.count}/${selected.capacity} người · ${selected.availableSeats} ghế trống / ${selected.totalSeats}`
+    :'Chọn một rạp để xem thông tin vé.';
   root.replaceChildren();
   for(const r of list){
     const card=document.createElement('button');
-    card.className='room-card'+(selectedRoomId===r.id?' selected':'');
-    const art=document.createElement('div');
-    art.className='room-art'+(r.id==='outdoor'?' outdoor':r.id===T1_CINEMA_ID?' t1':'');
-    const seats=document.createElement('div');
-    seats.className='row-seats';
-    art.append(seats);
-    const info=document.createElement('div');
+    const current=r.id===currentRoom,chosen=r.id===selectedRoomId;
+    card.type='button';card.dataset.roomId=r.id;
+    card.className='room-card'+(current||chosen?' selected':'');
+    card.setAttribute(graphical?'aria-pressed':'aria-current',String(graphical?chosen:current));
+    const art=document.createElement('span');
+    art.setAttribute('aria-hidden','true');
+    if(graphical){
+      art.className='room-art'+(r.id==='outdoor'?' outdoor':r.id===T1_CINEMA_ID?' t1':'');
+      const seats=document.createElement('span');seats.className='row-seats';art.append(seats);
+    }else{
+      art.className='room-list-icon';
+      art.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM20 6 3 11 2 8a2 2 0 0 1 1.3-2.5l13.5-4a2 2 0 0 1 2.5 1.3zM6 5l3 4m3-6 3 4"/></svg>';
+    }
+    const info=document.createElement('span');
     info.className='room-card-info';
     const name=document.createElement('b');
     name.textContent=r.name;
     const small=document.createElement('small');
-    small.textContent=`♙ ${r.count} / ${r.capacity} người · ${r.availableSeats??'—'} ghế trống / ${r.totalSeats??'—'} · ${r.open===false?'Đang khóa':r.available&&r.availableSeats!==0?'Còn chỗ':'Đã đầy'} · ${r.hostId?'Có chủ phòng':'Chưa có chủ phòng'}`;
-    const media=document.createElement('small');
-    media.textContent=r.videoId?`▶ ${r.playing?'Đang phát':'Đã chọn video'} · ${r.videoId}`:'Chưa chọn video';
-    info.append(name,small,media);
+    const availability=r.open===false?'Đang ẩn':r.available?'Còn chỗ':'Đã đầy';
+    small.textContent=graphical
+      ?`${r.count} / ${r.capacity} người · ${r.availableSeats} ghế trống / ${r.totalSeats} · ${availability} · ${r.hostId?'Có chủ phòng':'Chưa có chủ phòng'}`
+      :`${r.count} / ${r.capacity} người · ${availability}`;
+    info.append(name,small);
     card.append(art,info);
-    card.disabled=!r.available||r.availableSeats===0;
-    card.onclick=()=>{
-      selectedRoomId=r.id;
-      $('selectedRoomSummary').textContent=`${r.name} · vé vào cửa miễn phí · ${r.count}/${r.capacity} người · ${r.availableSeats} ghế trống / ${r.totalSeats}`;
-      $('confirmTicket').disabled=false;
-      renderRooms();
-    };
+    if(graphical){
+      const media=document.createElement('small');
+      media.textContent=r.videoId?`${r.playing?'Đang phát':'Đã chọn video'} · ${r.videoId}`:'Chưa chọn video';
+      info.append(media);
+      card.onclick=()=>{selectedRoomId=r.id;renderRooms();};
+    }else{
+      const entry=document.createElement('span');entry.className='room-list-entry';
+      if(current)entry.textContent='Bạn ở đây';
+      else entry.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg>';
+      card.append(entry);
+      card.onclick=current?closeModals:()=>join(r.id);
+    }
+    card.disabled=!current&&!canSelectCinema(r);
     root.append(card);
+    if(focused===r.id&&!card.disabled)card.focus({preventScroll:true});
   }
 }
+$('confirmTicket').onclick=()=>{
+  if(currentRoom==='plaza'&&listedCinemas().some(room=>room.id===selectedRoomId&&canSelectCinema(room)))join(selectedRoomId);
+};
 socket.on('connect',()=>{if(profileReady)enterCurrentRoom();});
 socket.on('connect_error',error=>{
   if(error.data?.restriction)suspendPlatform(error.data.restriction);
@@ -586,6 +622,8 @@ socket.on('platform:permissions',permissions=>{
   if(permissions.wallet)applyShopWallet(permissions.wallet);
   refreshT1Actions();
   moderationUi.setMute(permissions.chatRestriction);
+  world?.setCinemaAvailability(listedCinemas());
+  renderRooms();
   syncCinemaRoomInfo(roomState);
   refreshPlaybackControls();refreshCinemaEffectsControls();renderQueue();
 });
@@ -619,6 +657,9 @@ socket.on('icu:state',state=>{
   world.icu?.sync(state);
   refreshIcuUi();
   refreshContextPrompt();
+});
+socket.on('icu:approach-blocked',()=>{
+  if(currentRoom===T1_CINEMA_ID)toast('Lối đến giường đã bị chắn. Hãy chọn vị trí khác.');
 });
 socket.on('icu:position',p=>{
   if(currentRoom!==T1_CINEMA_ID||!world.local)return;
@@ -687,13 +728,13 @@ socket.on('cinema:state',state=>{
   if(state.id!==currentRoom||!roomState||state.playbackRevision<roomState.playbackRevision)return;
   Object.assign(roomState,state,{media:state.video.media});
   applyVideo(state.video);
-});socket.on('tower:state',s=>applyTowerVideo(s));socket.on('media:queue',items=>{if(roomState)roomState.queue=items;renderQueue();});
+});socket.on('tower:state',s=>applyTowerVideo(s));socket.on('media:queue',items=>{if(roomState)roomState.queue=items;renderQueue();prepareQueuedYoutube();});
 socket.on('cinema:effects',syncCinemaEffects);
 socket.on('cinema:effects-permissions',grants=>{
   effectGrants=grants;
   refreshCinemaEffectsControls();
 });
-world=new World3D($('scene'),seatId=>selectCinemaSeat(seatId),()=>openModal('roomsModal'));world.onRules=openRules;world.onJump=()=>socket.emit('player:emote',{emote:'jump'},res=>{if(!res?.ok)toast(actionError(res));world.focusControls();});world.setTowerApiLoader(ensureYoutubeApi);world.setGraphicsQuality(localStorage.getItem('epartyGraphicsQuality'));syncVideoQuality();world.setCinemaAvailability(rooms);$('cinemaPanel').append($('cinemaQuickActions'));loadProfile();
+world=new World3D($('scene'),seatId=>selectCinemaSeat(seatId),()=>openModal('roomsModal'));world.onRules=openRules;world.onJump=()=>socket.emit('player:emote',{emote:'jump'},res=>{if(!res?.ok)toast(actionError(res));world.focusControls();});world.setTowerApiLoader(ensureYoutubeApi);world.setGraphicsQuality(localStorage.getItem('epartyGraphicsQuality'));syncVideoQuality();world.setCinemaAvailability(listedCinemas());$('cinemaPanel').append($('cinemaQuickActions'));loadProfile();
 document.body.append($('chatBox'));
 $('cinemaPanel').append($('queueModal'));
 world.onEventChair=id=>sendEquipment({action:'sit',id});
@@ -774,12 +815,6 @@ setInterval(()=>{
 },50);
 setInterval(()=>{
   if(currentRoom==='plaza'){
-    if(socket.connected&&plazaOwnerAccess&&towerVideoState?.media&&Date.now()-playbackSyncAt>=4000){
-      playbackSyncAt=Date.now();
-      const feed=world.towerScreens?.get('north')?.feed;
-      const status=feed?.video.error?'error':feed&&feed.video.readyState<3?'buffering':towerVideoState.playing?'playing':'paused';
-      socket.emit('tower:sync',{time:world.towerClock(),streamStatus:status});
-    }
     return;
   }
   if(!CINEMA_ROOM_IDS.includes(currentRoom)||!videoState.media)return;
@@ -808,7 +843,7 @@ function reserveSeat(seatId){
   });
 }
 $('leaveSeatBtn').onclick=()=>ownedOxygen()?sendOxygen('stand'):socket.emit('seat:leave',res=>{if(res?.ok){world.setLocalSeat(null);$('seatStatus').textContent='Chưa chọn';$('leaveSeatBtn').classList.add('hidden');toast('Bạn đã đứng dậy');}});
-$('towerMediaBtn').onclick=()=>{if(!plazaOwnerAccess||currentRoom!=='plaza')return toast('Chỉ tài khoản chủ quảng trường đã xác thực mới được quản lý nội dung');openMedia('tower');};$('towerPlayBtn').onclick=()=>{if(!plazaOwnerAccess||currentRoom!=='plaza')return toast('Chỉ tài khoản chủ quảng trường đã xác thực mới được quản lý nội dung');if(!towerVideoState?.media)return openMedia('tower');const playing=!towerVideoState.playing,time=world.towerClock();socket.emit('tower:command',{command:playing?'play':'pause',time},res=>{if(!res?.ok)toast(res?.error==='OWNER_ONLY'?'Chỉ chủ quảng trường đã xác thực mới được thao tác':'Không thể cập nhật nội dung tháp');});};$('roomsBtn').onclick=()=>openModal('roomsModal');$('roomsBtnCinema').onclick=()=>openModal('roomsModal');$('ticketBtn').onclick=()=>openModal('roomsModal');$('homeBtn').onclick=()=>join(currentRoom==='gathering'?'plaza':'gathering');$('backPlaza').onclick=()=>join('plaza');$('leaveRoomBtn').onclick=()=>join('plaza');$('seatStatus').textContent='Chưa chọn';function writeAvatarDraft(avatar=savedAvatar){
+$('towerMediaBtn').onclick=openTowerPanel;$('roomsBtn').onclick=()=>openModal('roomsModal');$('roomsBtnCinema').onclick=()=>openModal('roomsModal');$('ticketBtn').onclick=()=>openModal('roomsModal');$('homeBtn').onclick=()=>join(currentRoom==='gathering'?'plaza':'gathering');$('leaveRoomBtn').onclick=()=>join('plaza');$('seatStatus').textContent='Chưa chọn';function writeAvatarDraft(avatar=savedAvatar){
   const fields={skin:'skinColor',hairColor:'hairColor',shirtColor:'shirtColor',pantsColor:'pantsColor',skirtColor:'skirtColor',shortsColor:'shortsColor',stripeColor:'stripeColor',shoeColor:'shoeColor',femaleHairStyle:'femaleHairStyle',marking:'backMarking',markingColor:'markingColor',jacketColor:'jacketColor',tieColor:'tieColor',formalShoesColor:'formalShoesColor'};
   for(const [key,id] of Object.entries(fields))if($(id)&&avatar[key]!==undefined)$(id).value=avatar[key];
   if($('pantsColorStored'))$('pantsColorStored').value=avatar.pantsColor||'#17202d';
@@ -1138,7 +1173,8 @@ function parseVideo(value){const raw=String(value||'').trim();if(isValidVideoId(
 $('chooseVideo').onclick=$('cinemaSubmitBtn').onclick=()=>openMedia('host');
 let youtubeReady=null;
 function ensureYoutubeApi(){if(window.YT?.Player)return Promise.resolve();if(!youtubeReady){const pending=new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(new Error('YOUTUBE_API_TIMEOUT')),12000),prev=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=()=>{clearTimeout(timeout);prev?.();resolve();};const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>{clearTimeout(timeout);reject(new Error('YOUTUBE_API_UNAVAILABLE'));};document.head.append(script);});youtubeReady=pending.catch(error=>{youtubeReady=null;throw error;});}return youtubeReady;}
-function releaseMeshVideo(){nativeLive=null;if(hlsPlayer){hlsPlayer.destroy();hlsPlayer=null;}clearTimeout(webrtcRetryTimer);webrtcRetryTimer=0;if(webrtcPeer){webrtcPeer.close();webrtcPeer=null;}if(webrtcSessionUrl){fetch(webrtcSessionUrl,{method:'DELETE',keepalive:true}).catch(()=>{});webrtcSessionUrl='';}if(!meshVideo)return;meshVideo.pause();meshVideo.srcObject=null;meshVideo.removeAttribute('src');meshVideo.load();meshVideo.remove();meshVideo=null;world?.clearCinemaVideo();}
+let dashPlayer=null;
+function releaseMeshVideo(){nativeLive=null;dashPlayer?.reset();dashPlayer=null;if(hlsPlayer){hlsPlayer.destroy();hlsPlayer=null;}clearTimeout(webrtcRetryTimer);webrtcRetryTimer=0;if(webrtcPeer){webrtcPeer.close();webrtcPeer=null;}if(webrtcSessionUrl){fetch(webrtcSessionUrl,{method:'DELETE',keepalive:true}).catch(()=>{});webrtcSessionUrl='';}if(!meshVideo)return;meshVideo.pause();meshVideo.srcObject=null;meshVideo.removeAttribute('src');meshVideo.load();meshVideo.remove();meshVideo=null;world?.clearCinemaVideo();}
 let hlsLoader=null;
 function ensureHls(){if(window.Hls)return Promise.resolve(window.Hls);if(!hlsLoader)hlsLoader=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js';script.onload=()=>window.Hls?resolve(window.Hls):reject(Error('HLS_API_MISSING'));script.onerror=()=>reject(Error('HLS_API_UNAVAILABLE'));document.head.append(script);}).catch(error=>{hlsLoader=null;throw error;});return hlsLoader;}
 let nativeLive=null, youtubeReadyId='', lastObservation='', lastObservationAt=0;
@@ -1267,7 +1303,7 @@ function reportPlaybackMetadata(){
   const next={mediaId:media.id,revision:roomState?.playbackRevision};
   if(sourceHasPlayed)next.ready=true;
   if(sourceSignal)next[sourceSignal]=true;
-  if(video&&media.type==='hls'){
+  if(video&&['hls','dash'].includes(media.type)){
     if(nativeLive==null&&video.readyState&&video.duration===Infinity)nativeLive=true;
     if(nativeLive!=null)next.live=nativeLive;
     if(nativeLive===true&&video.seekable.length){
@@ -1275,8 +1311,8 @@ function reportPlaybackMetadata(){
       next.liveWindow=Math.max(0,Math.floor((video.seekable.end(i)-video.seekable.start(i))/2)*2);
     }
   }
-  if(!media.live&&(media.type!=='hls'||nativeLive===false||media.live===false)){
-    const duration=video?.duration??(youtubeReadyId?ytPlayer?.getDuration?.():NaN);
+  if(!media.live&&(!['hls','dash'].includes(media.type)||nativeLive===false||media.live===false)){
+    const duration=video?.duration??vimeoPlayback?.duration??(youtubeReadyId?ytPlayer?.getDuration?.():NaN);
     if(Number.isFinite(duration)&&duration>0)next.duration=duration;
   }
   if(Object.keys(next).length<3)return;
@@ -1299,7 +1335,16 @@ function recordSourceSignal(signal){
 function syncCinemaTransport(force=false){
   const state=videoState;
   if(!state.media)return;
-  if(meshVideo){
+  if(vimeoPlayback){
+    const embed=vimeoPlayback;
+    if(embed.busy)return;
+    embed.busy=true;
+    const target=playbackTarget(state,{duration:embed.duration});
+    Promise.resolve().then(async()=>{
+      if(target!==null&&Math.abs(await embed.player.getCurrentTime()-target)>(force?.35:2))await embed.player.setCurrentTime(target);
+      if(state.playing)await embed.player.play();else await embed.player.pause();
+    }).catch(()=>{}).finally(()=>{embed.busy=false;});
+  }else if(meshVideo){
     const video=meshVideo;
     if(video.ended&&!force)return;
     if(video.readyState&&state.media.type!=='webrtc'){
@@ -1324,7 +1369,7 @@ function syncCinemaTransport(force=false){
     else if(!state.playing&&current!==2)ytPlayer.pauseVideo?.();
   }
 }
-function setPlaybackStatus(message,error=false){const box=world?.cinemaSurface?.querySelector('#videoPlaceholder')||$('videoPlaceholder');box.querySelector('b').textContent=message;box.querySelector('span').textContent=error?'Kiểm tra URL, quyền phát công khai và CORS của nguồn.':'Nguồn phát được đồng bộ qua máy chủ phòng.';box.classList.toggle('error',error);box.classList.remove('hidden');if(error)world?.setCinemaMessage(message);}
+function setPlaybackStatus(message,error=false){const box=world?.cinemaSurface?.querySelector('#videoPlaceholder')||$('videoPlaceholder');box.querySelector('b').textContent=message;box.querySelector('span').textContent=error?'Kiểm tra URL, quyền phát công khai và CORS của nguồn.':'Nguồn phát được đồng bộ qua máy chủ phòng.';box.classList.toggle('error',error);box.classList.remove('hidden');if(error){world?.icu?.setNativeUnavailable(true);world?.setCinemaMessage(message);}}
 function startHlsVideo(video,source){
   setPlaybackStatus('Đang kết nối luồng HLS');
   const native=Boolean(video.canPlayType('application/vnd.apple.mpegurl'));
@@ -1382,32 +1427,68 @@ function startNativeVideo(media,state,token){
   video.crossOrigin='anonymous';
   video.playsInline=true;
   video.preload='auto';
-  video.muted=volumeMuted;
+  video.muted=true;
   video.volume=volumeLevel/100;
   video.playbackRate=Number(state.playbackRate)||1;
   const current=()=>video===meshVideo&&token===mediaLoadToken;
+  const pictureTimeout=setTimeout(()=>{
+    if(current()&&!video.dataset.pictureReady)failNative('Không nhận được khung hình. Hãy thử URL khác.');
+  },25000);
   world.setCinemaMessage(media.type==='hls'?'Đang kết nối HLS':media.type==='webrtc'?'Đang kết nối WebRTC':'Đang tải video');
-  video.addEventListener('loadedmetadata',()=>{
+  video.addEventListener('loadeddata',()=>{
     if(!current())return;
     world.cinemaSurface.style.visibility='hidden';
     world.setCssActive(false);
+    if(!video.videoWidth||!video.videoHeight){failNative('Nguồn chỉ có âm thanh hoặc khung hình không được hỗ trợ.');return;}
+    clearTimeout(pictureTimeout);
+    video.dataset.pictureReady='true';
     world.setCinemaVideo(video);
+    syncVolumeUi();
     syncCinemaTransport(true);
     reportPlaybackMetadata();
     if(!videoState.playing)setPlaybackStatus('Video đã sẵn sàng');
   },{once:true});
-  video.addEventListener('playing',()=>{if(current())recordSourceSignal('ready');});
-  video.addEventListener('ended',()=>{
-    if(current()&&media.type==='hls'&&nativeLive===false)recordSourceSignal('ended');
+  video.addEventListener('canplay',()=>{if(current())world.icu?.setNativeUnavailable(false);});
+  video.addEventListener('playing',()=>{
+    if(!current()||!video.dataset.pictureReady)return;
+    world.icu?.setNativeUnavailable(false);
+    recordSourceSignal('ready');
   });
-  video.addEventListener('waiting',()=>{if(current())setPlaybackStatus('Đang đệm luồng video');});
-  video.addEventListener('stalled',()=>{if(current())setPlaybackStatus('Mạng gián đoạn · đang đợi nguồn');});
+  video.addEventListener('ended',()=>{
+    if(current()&&['hls','dash'].includes(media.type)&&nativeLive===false)recordSourceSignal('ended');
+  });
+  video.addEventListener('waiting',()=>{
+    if(!current())return;
+    world.icu?.setNativeUnavailable(true);
+    setPlaybackStatus('Đang đệm luồng video');
+  });
+  video.addEventListener('stalled',()=>{
+    if(!current())return;
+    if(video.readyState<2)world.icu?.setNativeUnavailable(true);
+    setPlaybackStatus('Mạng gián đoạn · đang đợi nguồn');
+  });
   video.addEventListener('error',()=>{
     if(!current())return;
-    setPlaybackStatus('Không thể tải nguồn video',true);
-    if(media.type==='direct'&&[3,4].includes(video.error?.code))recordSourceSignal('failed');
+    failNative('Không tải được hình ảnh từ nguồn này. Hãy thử URL khác.');
   });
-  if(media.type==='hls')startHlsVideo(video,media.url);
+  const failNative=message=>{
+    if(!current())return;
+    clearTimeout(pictureTimeout);
+    video.muted=true;
+    video.pause();
+    world.clearCinemaVideo();
+    setPlaybackStatus(message,true);
+    recordSourceSignal('failed');
+    releaseMeshVideo();
+  };
+  if(media.type==='dash'){
+    attachDash(video,media.url,current,()=>failNative('Không phát được luồng DASH.'),live=>{
+      nativeLive=live;reportPlaybackMetadata();
+    }).then(player=>{
+      if(current())dashPlayer=player;
+      else player?.reset();
+    }).catch(()=>failNative('Trình duyệt chưa tải được bộ phát DASH.'));
+  }else if(media.type==='hls')startHlsVideo(video,media.url);
   else if(media.type==='webrtc')startWhep(media.url,video,token);
   else {
     setPlaybackStatus('Đang tải video 3D');
@@ -1431,6 +1512,7 @@ async function startWhep(url, video, token, attempt = 0) {
     pc.onconnectionstatechange = () => {
       if (!current() || webrtcRetryTimer || attempt >= 3 ||
           !['failed', 'disconnected'].includes(pc.connectionState)) return;
+      world.icu?.setNativeUnavailable(true);
       setPlaybackStatus('WebRTC gián đoạn · đang kết nối lại');
       webrtcRetryTimer = setTimeout(() => {
         webrtcRetryTimer = 0;
@@ -1529,29 +1611,195 @@ $('plazaVolumeSlider').oninput=event=>{
 $('plazaMuteButton').onclick=()=>{plazaAudioMuted=!plazaAudioMuted;savePlazaAudio();};
 updateRoomToolbars();
 document.addEventListener('pointerdown',()=>{if(currentRoom==='plaza')syncPlazaAudio(true);},{once:true,capture:true});
-function applyTowerVideo(state) {
-  if (currentRoom !== 'plaza' || !state?.media) return;
-  towerVideoState = state;
-  const media = state.media;
-  const youtube = ['video','livestream'].includes(media.type);
-  const key = youtube ? 'youtube:' + media.videoId : [media.type, media.id, media.url].join(':');
-  if (key !== activeTowerSource) {
-    activeTowerSource = key;
-    if (youtube) world.setTowerYoutubeSource(media.videoId);
-    else world.setTowerNativeSource(media, ensureHls);
-  }
-  world.setTowerPlaybackState(state.playing, state.time, state.playbackRate, state.updatedAt);
-  $('towerPlayBtn').textContent = state.playing ? 'Ⅱ Tạm dừng tháp' : '▶ Phát tháp';
+function applyTowerVideo(state){
+  if(currentRoom!=='plaza'||!state?.faces||state.revision<(towerVideoState?.revision??-1))return;
+  towerVideoState=state;
+  world.configureTower(state,ensureHls);
+  if(!$('towerMediaModal').classList.contains('hidden'))refreshTowerPanel();
 }
+const towerNames={north:'Mặt 1 · Bắc',east:'Mặt 2 · Đông',south:'Mặt 3 · Nam',west:'Mặt 4 · Tây'};
+function formatTowerTime(value){
+  const total=Math.max(0,Math.floor(value||0));
+  return [Math.floor(total/3600),Math.floor(total/60)%60,total%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+function refreshTowerPanel(){
+  const faces=towerVideoState?.faces;
+  if(!faces)return;
+  const list=$('towerCurrent');
+  list.replaceChildren();
+  for(const [side,label] of Object.entries(towerNames)){
+    const item=faces[side],li=document.createElement('li');
+    const elapsed=item.playing?Math.max(0,(Date.now()+world.towerClockOffset-item.updatedAt)/1000):0;
+    const duration=item.media.duration;
+    li.textContent=label+' · '+(item.media.title||item.media.videoId||item.media.type.toUpperCase())+' · '+
+      formatTowerTime(duration?Math.min(item.time+elapsed,duration):item.time+elapsed)+(duration?' / '+formatTowerTime(duration):'')+
+      (item.playing?' · Đang phát':' · Đang dừng');
+    list.append(li);
+  }
+  const url=$('towerUrl').value.trim();
+  const selected=faces[$('towerFace').value];
+  const known=Object.values(faces).find(face=>face.media.url===url)?.media;
+  const type=detectMediaSource(url);
+  const live=known?.live===true||type.kind==='webrtc'||/\/live\//.test(url);
+  const offsets=$('towerMode').value==='offsets';
+  $('towerOffsets').classList.toggle('hidden',!offsets);
+  $('towerStartRow').classList.toggle('hidden',offsets);
+  $('towerStart').disabled=live;
+  document.querySelectorAll('[data-tower-offset]').forEach(input=>input.disabled=live);
+  document.querySelector('[data-tower-command="seek"]').disabled=offsets||!selected?.media.duration||selected.media.live;
+}
+function populateTowerPanel(){
+  const faces=towerVideoState?.faces;
+  if(!faces)return;
+  const current=faces[$('towerFace').value]??faces.north;
+  $('towerUrl').value=current.media.url;
+  $('towerName').value=current.media.title||'';
+  $('towerMode').value=current.mode;
+  $('towerStart').value=formatTowerTime(current.start);
+  document.querySelectorAll('[data-tower-offset]').forEach(input=>{
+    input.value=formatTowerTime(faces[input.dataset.towerOffset].start);
+  });
+  refreshTowerPanel();
+}
+function openTowerPanel(){
+  if(!plazaOwnerAccess||currentRoom!=='plaza')return;
+  $('towerStatus').textContent='';
+  populateTowerPanel();
+  openModal('towerMediaModal');
+}
+async function sendTower(event,payload){
+  const result=await socket.timeout(8000).emitWithAck(event,{...payload,revision:towerVideoState?.revision??-1}).catch(()=>null);
+  $('towerStatus').textContent=result?.ok?'Đã cập nhật màn hình.':
+    {OFFSET_UNAVAILABLE:'Mốc phát cần nằm trong thời lượng đã xác nhận. Nếu chưa có thời lượng, hãy phát từ 00:00:00 trước.',
+      INVALID_TIME:'Hãy nhập thời gian dạng HH:MM:SS.',PLAYBACK_CHANGED:'Tháp vừa được cập nhật. Hãy gửi lại.',
+      UNSUPPORTED_MEDIA:'Hãy dùng YouTube hoặc đường dẫn luồng video được hỗ trợ.'}[result?.error]||'Không thể cập nhật màn hình.';
+}
+$('towerFace').onchange=populateTowerPanel;
+$('towerMode').onchange=$('towerUrl').oninput=refreshTowerPanel;
+$('towerMediaForm').onsubmit=event=>{
+  event.preventDefault();
+  const zero='00:00:00';
+  sendTower('tower:load',{face:$('towerFace').value,mode:$('towerMode').value,
+    url:$('towerUrl').value,title:$('towerName').value,start:$('towerStart').disabled?zero:$('towerStart').value,
+    offsets:Object.fromEntries([...document.querySelectorAll('[data-tower-offset]')].map(input=>[input.dataset.towerOffset,input.disabled?zero:input.value]))});
+};
+document.querySelectorAll('[data-tower-command]').forEach(button=>button.onclick=()=>{
+  sendTower('tower:command',{face:$('towerFace').value,command:button.dataset.towerCommand,start:$('towerStart').value});
+});
+world.onTowerDuration=(face,mediaId,duration,live)=>{
+  if(currentRoom==='plaza'&&plazaOwnerAccess)socket.emit('tower:observe',{face,mediaId,duration,live},()=>{});
+};
+
 function clampVideoTime(video,time){const target=Math.max(0,Number(time)||0),duration=Number(video?.duration);return Number.isFinite(duration)&&duration>0?Math.min(target,Math.max(0,duration-.05)):target;}
 function screenMessage(title,description,error=false){const box=world.cinemaSurface?.querySelector('#videoPlaceholder')||$('videoPlaceholder');box.querySelector('b').textContent=title;box.querySelector('span').textContent=description;box.classList.toggle('error',error);box.classList.remove('hidden');}
+let queuedYoutube=null,activeYoutube=null;
+let vimeoPlayback=null;
+function releaseVimeo(){
+  const previous=vimeoPlayback;
+  vimeoPlayback=null;
+  previous?.player.destroy().catch(()=>{});
+}
+function disposeYoutube(record){
+  if(!record)return;
+  record.slot.remove();
+  record.instance?.destroy?.();
+}
+function clearQueuedYoutube(){disposeYoutube(queuedYoutube);queuedYoutube=null;}
+function createYoutubeSlot(container,media,token=null){
+  const slot=document.createElement('div');
+  slot.className='cinema-youtube-slot';
+  slot.hidden=token===null;
+  slot.inert=true;
+  const mount=document.createElement('div');
+  slot.append(mount);
+  if(token===null)container.append(slot);
+  else container.prepend(slot);
+  const record={slot,media,token,instance:null,ready:false,cued:false};
+  const playing=()=>record===activeYoutube&&record.token===mediaLoadToken;
+  ensureYoutubeApi().then(()=>{
+    if(!slot.isConnected)return;
+    record.instance=new YT.Player(mount,{
+      videoId:media.videoId,width:'100%',height:'100%',
+      playerVars:{playsinline:1,origin:location.origin,controls:0,disablekb:1,fs:0},
+      events:{
+        onReady:({target})=>{
+          if(!slot.isConnected)return;
+          record.ready=true;
+          const iframe=target.getIframe();
+          iframe.tabIndex=-1;iframe.inert=true;iframe.referrerPolicy='strict-origin-when-cross-origin';
+          if(playing())useReadyYoutube(record);
+          else {target.mute();target.cueVideoById(media.videoId);}
+        },
+        onStateChange:event=>{
+          if(!slot.isConnected)return;
+          if(event.data===5)record.cued=true;
+          if(!playing())return;
+          if(world.icu&&[0,1,3,-1].includes(event.data))world.icu.embedAvailable=event.data===1;
+          if(event.data===1){
+            world.cinemaSurface.querySelector('#videoPlaceholder')?.classList.add('hidden');
+            recordSourceSignal('ready');
+          }
+          if(event.data===0)recordSourceSignal('ended');
+        },
+        onAutoplayBlocked:({target})=>{
+          if(!playing()||!videoState.playing)return;
+          if(!autoplayMuted&&!volumeMuted){autoplayMuted=true;target.mute();target.playVideo();}
+          else screenMessage('Chạm để bật phát','Trình duyệt đang chờ thao tác của người xem.');
+        },
+        onError:({data})=>{
+          if(!playing()){record.failed=true;return;}
+          if(world.icu)world.icu.embedAvailable=false;
+          screenMessage('Video không khả dụng','YouTube đã từ chối phát hoặc nhúng nội dung này.',true);
+          if([2,100,101,150].includes(data))recordSourceSignal('failed');
+        }
+      }
+    });
+  }).catch(()=>{if(playing())screenMessage('YouTube chưa sẵn sàng','Kiểm tra kết nối và quyền nhúng video.',true);});
+  return record;
+}
+function useReadyYoutube(record){
+  ytPlayer=record.instance;
+  youtubeReadyId=activeVideoId;
+  syncVolumeUi();syncCinemaTransport(true);reportPlaybackMetadata();
+}
+function prepareQueuedYoutube(){
+  const item=roomState?.queue?.[0];
+  if(currentRoom==='plaza'||!videoState.media||!item?.videoId||!['video','livestream'].includes(item.type)){
+    clearQueuedYoutube();return;
+  }
+  if(queuedYoutube?.media.id===item.id)return;
+  const container=world.cinemaSurface?.querySelector('#youtubePlayer');
+  clearQueuedYoutube();
+  if(container)queuedYoutube=createYoutubeSlot(container,item);
+}
+function activateCinemaYoutube(player,media,key,token){
+  const staged=queuedYoutube;
+  const prepared=staged?.media.id===media.id&&!staged.failed?staged:null;
+  if(prepared)queuedYoutube=null;
+  else clearQueuedYoutube();
+  disposeYoutube(activeYoutube);
+  ytPlayer=null;
+  youtubeReadyId='';
+  activeVideoId=key;
+  for(const child of [...player.children])if(child!==prepared?.slot)child.remove();
+  if(!prepared?.cued)screenMessage('Đang tải video','Đang kết nối màn chiếu với YouTube.');
+  if(prepared){
+    activeYoutube=prepared;
+    prepared.token=token;
+    prepared.slot.hidden=false;
+    if(prepared.ready)useReadyYoutube(prepared);
+  }else activeYoutube=createYoutubeSlot(player,media,token);
+  prepareQueuedYoutube();
+}
+
 async function applyVideo(state){
   const prior=videoState;
   cinemaServerTime=roomState?.serverTime||Date.now();
   cinemaClockMark=performance.now();
   videoState=state;
   const media=state.media;
-  world.icu?.setTvMedia(media);
+  if(prior.media?.id!==media?.id)releaseVimeo();
+  $('replayChoiceRow').classList.toggle('hidden',!state.automaticReplay);
   if(roomState){roomState.video=state;roomState.media=media;}
   const screen=world.cinemaSurface, player=screen?.querySelector('#youtubePlayer');
   const placeholder=screen?.querySelector('#videoPlaceholder');
@@ -1559,85 +1807,91 @@ async function applyVideo(state){
   updateChatModes();
   if(chatMode==='live')renderChat(currentLiveChat());
   refreshPlaybackControls();renderQueue();
-  $('mediaCaption').classList.toggle('hidden',!media);
+  const caption=media?.titleSource==='auto'?'':media?.title?.trim();
+  $('mediaCaption').classList.toggle('hidden',!caption||caption==='Nội dung chưa đặt tên'&&media.titleSource!=='manual');
   if(media){
-    $('mediaTitle').textContent=media.title||'Nội dung đang phát';
+    $('mediaTitle').textContent=caption||'';
     $('mediaDescription').textContent=media.description||'';
   }
   if(!media){
     ++mediaLoadToken;activeVideoId='';youtubeReadyId='';lastObservation='';
-    ytPlayer?.destroy?.();ytPlayer=null;releaseMeshVideo();world.clearCinemaVideo();
+    disposeYoutube(activeYoutube);activeYoutube=null;clearQueuedYoutube();ytPlayer=null;releaseMeshVideo();world.clearCinemaVideo();
     world.setCssActive(false);player.replaceChildren();
+    world.setCinemaMessage(state.replayAt?'Chờ đề xuất trước khi chiếu lại':'Hiện tại chưa có video nào để xem');
     screenMessage('Chưa có nội dung','Mở hàng chờ để đề xuất nội dung cho cả rạp.');
     return;
   }
   const changed=prior.media?.id!==media.id;
   const update=changed||prior.updatedAt!==state.updatedAt||prior.playing!==state.playing;
-  if(changed){lastObservation='';sourceSignal='';sourceHasPlayed=false;autoplayMuted=false;}
-  if(['direct','hls','webrtc'].includes(media.type)){
+  if(changed){
+    lastObservation='';sourceSignal='';sourceHasPlayed=false;autoplayMuted=false;
+    if(world.icu)world.icu.embedAvailable=false;
+  }
+  if(['direct','hls','dash','webrtc'].includes(media.type)){
     if(changed||!meshVideo){
-      ytPlayer?.destroy?.();ytPlayer=null;
+      disposeYoutube(activeYoutube);activeYoutube=null;ytPlayer=null;clearQueuedYoutube();
       player.replaceChildren();youtubeReadyId='';
       world.setCssActive(false);
       startNativeVideo(media,state,++mediaLoadToken);
-    }else if(meshVideo.readyState>=1&&world.cinemaVideoSource!==meshVideo)world.setCinemaVideo(meshVideo);
+    }else if(meshVideo.readyState>=2&&meshVideo.videoWidth&&world.cinemaVideoSource!==meshVideo)world.setCinemaVideo(meshVideo);
     if(update)syncCinemaTransport(true);
+    prepareQueuedYoutube();
     return;
   }
   releaseMeshVideo();world.clearCinemaVideo();world.setCssActive(true);screen.style.visibility='visible';
   if(media.type==='web'){
     const key='web:'+media.id;
-    if(activeVideoId===key)return;
-    ++mediaLoadToken;
-    ytPlayer?.destroy?.();ytPlayer=null;youtubeReadyId='';activeVideoId=key;
+    if(activeVideoId===key){if(update)syncCinemaTransport(true);prepareQueuedYoutube();return;}
+    const token=++mediaLoadToken;
+    disposeYoutube(activeYoutube);activeYoutube=null;clearQueuedYoutube();ytPlayer=null;youtubeReadyId='';activeVideoId=key;
     player.replaceChildren();screenMessage('Đang mở trang nhúng','Nguồn này có thể từ chối hiển thị trong khung nhúng.');
     const iframe=document.createElement('iframe');
     iframe.title=media.title||'Trang nhúng';iframe.tabIndex=-1;iframe.inert=true;
-    iframe.setAttribute('sandbox','allow-scripts allow-presentation');
-    iframe.referrerPolicy='no-referrer';iframe.allow='autoplay; encrypted-media';
-    iframe.addEventListener('load',()=>{if(iframe.isConnected){placeholder.classList.add('hidden');recordSourceSignal('ready');}});
-    iframe.src=media.url;player.append(iframe);
+    iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
+    iframe.referrerPolicy='strict-origin-when-cross-origin';iframe.allow='autoplay; encrypted-media';
+    const isVimeo=new URL(media.url).hostname==='player.vimeo.com';
+    if(!isVimeo)iframe.addEventListener('load',()=>{
+      if(!iframe.isConnected)return;
+      if(world.icu)world.icu.embedAvailable=true;
+      placeholder.classList.add('hidden');
+    });
+    iframe.src=media.url;player.append(iframe);prepareQueuedYoutube();
+    if(isVimeo)attachCinemaVimeo(iframe,token,placeholder);
     return;
   }
   const key='yt:'+media.id;
-  if(activeVideoId===key){if(update)syncCinemaTransport(true);return;}
-  const token=++mediaLoadToken;
-  ytPlayer?.destroy?.();ytPlayer=null;youtubeReadyId='';activeVideoId=key;player.replaceChildren();
-  screenMessage('Đang tải video','Đang kết nối màn chiếu với YouTube.');
-  try{await ensureYoutubeApi();}catch{
-    if(token===mediaLoadToken)screenMessage('YouTube chưa sẵn sàng','Kiểm tra kết nối và quyền nhúng video.',true);
-    return;
-  }
-  if(token!==mediaLoadToken)return;
-  const holder=document.createElement('div');
-  player.append(holder);
-  ytPlayer=new YT.Player(holder,{
-    videoId:media.videoId,playerVars:{playsinline:1,origin:location.origin,controls:0,disablekb:1,fs:0},
-    events:{
-      onReady:event=>{
-        if(token!==mediaLoadToken)return;
-        youtubeReadyId=key;
-        const iframe=event.target.getIframe?.();
-        if(iframe){iframe.tabIndex=-1;iframe.inert=true;iframe.referrerPolicy='strict-origin-when-cross-origin';}
-        syncVolumeUi();syncCinemaTransport(true);reportPlaybackMetadata();
-      },
-      onAutoplayBlocked:event=>{
-        if(token!==mediaLoadToken||!videoState.playing)return;
-        if(!autoplayMuted&&!volumeMuted){autoplayMuted=true;event.target.mute();event.target.playVideo();}
-        else screenMessage('Chạm vào giao diện để bật phát','Trình duyệt đang chờ thao tác của người xem.');
-      },
-      onStateChange:event=>{
-        if(token!==mediaLoadToken)return;
-        if(event.data===1){placeholder.classList.add('hidden');recordSourceSignal('ready');}
-        if(event.data===0)recordSourceSignal('ended');
-      },
-      onError:event=>{
-        if(token!==mediaLoadToken)return;
-        screenMessage('Video không khả dụng','YouTube đã từ chối phát hoặc nhúng nội dung này.',true);
-        if([2,100,101,150].includes(event.data))recordSourceSignal('failed');
-      }
-    }
-  });
+  if(activeVideoId===key){if(update)syncCinemaTransport(true);prepareQueuedYoutube();return;}
+  activateCinemaYoutube(player,media,key,++mediaLoadToken);
+}
+async function attachCinemaVimeo(frame,token,placeholder){
+  const current=()=>token===mediaLoadToken&&frame.isConnected;
+  let timer,player;
+  const failure=()=>{
+    if(!current())return;
+    releaseVimeo();frame.remove();world.setCssActive(false);
+    const message='Vimeo không phát được video này. Hãy thử nguồn khác.';
+    world.setCinemaMessage(message);toast(message);recordSourceSignal('failed');
+  };
+  try{
+    player=await loadVimeoPlayer(frame);
+    await Promise.race([player.ready(),new Promise((_,reject)=>{timer=setTimeout(reject,9000);})]);
+    const duration=await player.getDuration();
+    if(!current()){player.destroy().catch(()=>{});return;}
+    vimeoPlayback={player,duration,busy:false};
+    await player.setMuted(true);
+    player.on('playing',()=>{
+      if(!current())return;
+      placeholder.classList.add('hidden');
+      if(world.icu)world.icu.embedAvailable=true;
+      syncVolumeUi();recordSourceSignal('ready');
+    });
+    player.on('ended',()=>{if(current())recordSourceSignal('ended');});
+    player.on('error',failure);
+    syncCinemaTransport(true);
+  }catch{
+    if(player&&vimeoPlayback?.player!==player)player.destroy().catch(()=>{});
+    failure();
+  }finally{clearTimeout(timer);}
 }
 function cinemaAction(action,data={},done){
   return new Promise(resolve=>socket.timeout(9000).emit('cinema:control',{action,revision:roomState?.playbackRevision,...data},(error,result)=>{
@@ -1661,11 +1915,28 @@ document.addEventListener('pointerdown',()=>{
     syncCinemaTransport();
   }
 });
+function postureShortcut(code,shift,ctrl){
+  if(!CINEMA_ROOM_IDS.includes(currentRoom))return null;
+  if(shift&&!ctrl)return code==='KeyE'?'prone':code==='KeyQ'?'chest':null;
+  return ctrl&&!shift&&code==='KeyE'?'floor':null;
+}
+function performGameInteraction(key){
+  if(key==='E'&&!handleContextInteraction('E')){
+    if(currentRoom==='plaza'){
+      if(world.nearTicket())openModal('roomsModal');
+      else if(!world.localBench&&!world.seatAction)toast('Đến gần quầy vé, tháp màn hình hoặc ghế để tương tác');
+    }else if(!world.localSeat&&!world.seatPath&&!world.seatAction)toast('Chọn ghế trên sơ đồ hoặc đến gần một ghế');
+  }
+  if(key==='Q'){
+    if(postureExitState())requestAction('exit');
+    else if(world.localSeat||world.localBench||world.seatAction||world.local?.userData.wheelchairId)requestAction('stand');
+    else handleContextInteraction('Q');
+  }
+}
 window.addEventListener('keydown',e=>{
   if(!CINEMA_ROOM_IDS.includes(currentRoom)||policyGate.open||hostReplaceDialog.open||e.altKey||e.metaKey||
     e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
-  const action=e.shiftKey&&!e.ctrlKey&&(e.code==='KeyE'?'prone':e.code==='KeyQ'?'chest':null)||
-    e.ctrlKey&&!e.shiftKey&&e.code==='KeyE'&&'floor';
+  const action=postureShortcut(e.code,e.shiftKey,e.ctrlKey);
   if(action){
     e.preventDefault();
     if(!e.repeat)requestAction(action);
@@ -1689,17 +1960,7 @@ window.addEventListener('keydown',e=>{
   if(e.defaultPrevented||e.ctrlKey||e.shiftKey||e.altKey||e.metaKey||
     e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
   if(e.isTrusted&&!e.repeat&&inLocalIcu())world.icu.unlockAudio();
-  if(e.code==='KeyE'&&!e.repeat&&!handleContextInteraction('E')){
-    if(currentRoom==='plaza'){
-      if(world.nearTicket())openModal('roomsModal');
-      else if(!world.localBench&&!world.seatAction)toast('Đến gần quầy vé, tháp màn hình hoặc ghế để tương tác');
-    }else if(!world.localSeat&&!world.seatPath&&!world.seatAction)toast('Chọn ghế trên sơ đồ hoặc đến gần một ghế');
-  }
-  if(e.code==='KeyQ'&&!e.repeat){
-    if(postureExitState())requestAction('exit');
-    else if(world.localSeat||world.localBench||world.seatAction||world.local?.userData.wheelchairId)requestAction('stand');
-    else handleContextInteraction('Q');
-  }
+  if(!e.repeat&&(e.code==='KeyE'||e.code==='KeyQ'))performGameInteraction(e.code.slice(-1));
 });
 $('seatsBtn').onclick=()=>{renderSeats();refreshSeatSelectionSummary();toggleFunctionalPanel('seatMap');};
 $('closeSeatMap').onclick=()=>hideFunctionalPanel('seatMap');
@@ -1707,7 +1968,7 @@ function formatSeatSelectionLabel(seatId){const double=seatId?.match(/^J([1-6])(
 function refreshSeatSelectionSummary(){const title=$('seatSelectionTitle'),detail=$('seatSelectionDetail');if(!title||!detail)return;const selected=world?.localSeat||world?.seatPath?.seatId;if(selected){title.textContent=`Ghế đang chọn · ${formatSeatSelectionLabel(selected)}`;detail.textContent=world?.localSeat?'Bạn đang ngồi tại ghế này.':'Đang di chuyển đến ghế đã chọn.';}else{title.textContent='Chọn một chỗ bạn thích';detail.textContent='Kéo chuột để nhìn quanh từ chỗ ngồi.';}}
 function createSeatIcon(){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('width','24');svg.setAttribute('height','24');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');for(const d of ['M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3','M2 16v-2a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v2','M2 16h20','M4 16v4M20 16v4']){const path=document.createElementNS(ns,'path');path.setAttribute('d',d);svg.append(path);}svg.setAttribute('aria-hidden','true');return svg;}
 function renderSeats(){const grid=$('seatGrid');grid.className='seat-grid';grid.replaceChildren();for(let row=0;row<10;row++){const letter=String.fromCharCode(65+row),isDoubleRow=row===9,line=document.createElement('div');line.className='seat-map-row'+(isDoubleRow?' paired-row':'');const label=document.createElement('b');label.className='seat-row-label';label.textContent=letter;line.append(label);if(isDoubleRow){const pairs=document.createElement('div');pairs.className='seat-pairs';pairs.style.gridColumn='2 / 16';for(let unit=1;unit<=6;unit++){const pair=document.createElement('div'),[leftId,rightId]=rowJSeatIds(unit);pair.className='seat-pair-unit';const pairLabel=document.createElement('span');pairLabel.className='seat-pair-label';pairLabel.textContent=String(unit);pair.append(pairLabel);for(const [seatId,side] of [[leftId,'left'],[rightId,'right']]){const owner=roomState?.seats?.[seatId],button=document.createElement('button');button.className='seat-cell seat-double-half '+(owner?(owner===playerId?'selected':'occupied'):'vip');button.type='button';button.dataset.seatId=seatId;button.append(createSeatIcon());button.setAttribute('aria-label',`Ghế đôi J${unit}, chỗ ${side==='left'?'bên trái':'bên phải'}${owner?(owner===playerId?', ghế của bạn':', đã có người'):''}`);button.title=`Ghế đôi J${unit} · ${side==='left'?'bên trái':'bên phải'} · ${owner?(owner===playerId?'Bạn đang ngồi':'Đã có người'):'Còn trống'}`;button.disabled=!!owner&&owner!==playerId;button.onclick=()=>{if(owner===playerId)return;selectCinemaSeat(seatId);$('seatMap').classList.add('hidden');};pair.append(button);}pairs.append(pair);}line.append(pairs);}else{for(let index=0;index<12;index++){const seatId=`${letter}${index+1}`,owner=roomState?.seats?.[seatId],button=document.createElement('button');button.className='seat-cell '+(owner?(owner===playerId?'selected':'occupied'):row<3?'regular':'vip');button.type='button';button.dataset.seatId=seatId;button.style.gridColumn=String(SEAT_MAP_COLUMNS[index]);button.append(createSeatIcon());const number=document.createElement('span');number.className='seat-number';number.textContent=String(index+1);button.append(number);const zone=row<3?'Khu phổ thông':'Khu VIP';button.title=`Ghế ${seatId} · ${owner?(owner===playerId?'Bạn đang ngồi':'Đã có người'):zone}`;button.setAttribute('aria-label',`Ghế ${seatId}${owner?(owner===playerId?', ghế của bạn':', đã có người'):''}`);button.disabled=!!owner&&owner!==playerId;button.onclick=()=>{if(owner===playerId)return;selectCinemaSeat(seatId);$('seatMap').classList.add('hidden');};line.append(button);}}grid.append(line);}}
-function syncVolumeUi(){const slider=$('volumeSlider'),value=$('volumeValue'),mute=$('volumeMute'),soundOn=$('volumeOnIcon'),soundOff=$('volumeOffIcon');slider.value=String(volumeLevel);value.textContent=volumeMuted?'T\u1EAFt':`${volumeLevel}%`;soundOn.classList.toggle('hidden',volumeMuted);soundOff.classList.toggle('hidden',!volumeMuted);mute.title=volumeMuted?'B\u1EADt ti\u1EBFng':'T\u1EAFt ti\u1EBFng';mute.setAttribute('aria-label',mute.title);mute.setAttribute('aria-pressed',String(volumeMuted));if(meshVideo){meshVideo.volume=volumeLevel/100;meshVideo.muted=volumeMuted||autoplayMuted;}if(ytPlayer){ytPlayer.setVolume?.(volumeLevel);(volumeMuted||autoplayMuted)?ytPlayer.mute?.():ytPlayer.unMute?.();}}
+function syncVolumeUi(){if(vimeoPlayback){vimeoPlayback.player.setVolume(volumeLevel/100).catch(()=>{});vimeoPlayback.player.setMuted(volumeMuted||autoplayMuted).catch(()=>{});}const slider=$('volumeSlider'),value=$('volumeValue'),mute=$('volumeMute'),soundOn=$('volumeOnIcon'),soundOff=$('volumeOffIcon');slider.value=String(volumeLevel);value.textContent=volumeMuted?'T\u1EAFt':`${volumeLevel}%`;soundOn.classList.toggle('hidden',volumeMuted);soundOff.classList.toggle('hidden',!volumeMuted);mute.title=volumeMuted?'B\u1EADt ti\u1EBFng':'T\u1EAFt ti\u1EBFng';mute.setAttribute('aria-label',mute.title);mute.setAttribute('aria-pressed',String(volumeMuted));if(meshVideo){meshVideo.volume=volumeLevel/100;meshVideo.muted=!meshVideo.dataset.pictureReady||volumeMuted||autoplayMuted;}if(ytPlayer){ytPlayer.setVolume?.(volumeLevel);(volumeMuted||autoplayMuted)?ytPlayer.mute?.():ytPlayer.unMute?.();}}
 $('cameraHelpPanel').addEventListener('click',e=>e.stopPropagation());function setCameraHelp(open){setFunctionalPanel('cameraHelpPanel',open);}function refreshCameraButtons(){const active=world.cameraPresetName||'third';document.querySelectorAll('[data-camera]').forEach(button=>{const selected=button.dataset.camera===active,hideFront=(button.dataset.camera==='front'&&active!=='third')||(currentRoom==='gathering'&&!['first','third'].includes(button.dataset.camera))||(inLocalIcu()&&!['first','third','screen'].includes(button.dataset.camera));button.setAttribute('aria-pressed',String(selected));button.classList.toggle('hidden',hideFront);button.setAttribute('aria-hidden',String(hideFront));button.tabIndex=hideFront?-1:0;});}document.querySelectorAll('[data-camera]').forEach(button=>button.onclick=()=>{world.cameraPreset(button.dataset.camera);refreshCameraButtons();});$('cameraHelpBtn').onclick=()=>setCameraHelp($('cameraHelpPanel').classList.contains('hidden'));$('cameraHelpClose').onclick=()=>setCameraHelp(false);$('helpBtn').onclick=()=>setCameraHelp($('cameraHelpPanel').classList.contains('hidden'));refreshCameraButtons();$('volumeSlider').oninput=e=>{volumeLevel=Number(e.target.value);if(volumeLevel>0)volumeMuted=false;localStorage.setItem('epartyVolume',String(volumeLevel));localStorage.setItem('epartyMuted',String(volumeMuted));syncVolumeUi();};$('volumeMute').onclick=()=>{volumeMuted=!volumeMuted;localStorage.setItem('epartyMuted',String(volumeMuted));syncVolumeUi();};syncVolumeUi();
 function actionError(result){
   if(result?.error==='OXYGEN_HANDS'||result?.error==='OXYGEN_BUSY')return oxygenErrors[result.error];
@@ -1727,7 +1988,7 @@ function actionError(result){
   return 'Không thực hiện được hành động';
 }
 $('plazaEmote').onclick=()=>socket.emit('player:emote',{emote:'greet'},res=>{if(!res?.ok)toast(actionError(res));});
-$('confirmTicket').onclick=()=>{if(selectedRoomId)join(selectedRoomId);};
+
 const mediaDrafts=new Map();
 let mediaDraftKey='',submittingMedia=false;
 function saveMediaDraft(){
@@ -1774,9 +2035,27 @@ document.querySelectorAll('[data-media-tab]').forEach(button=>button.onclick=()=
 $('mediaForm').addEventListener('input',saveMediaDraft);
 $('contactCinemaBtn').onclick=()=>{if(!CINEMA_ROOM_IDS.includes(currentRoom))return;$('contactFeedbackStatus').textContent='';openModal('contactCinemaModal');};
 $('contactFeedbackForm').addEventListener('submit',async event=>{event.preventDefault();const message=$('contactFeedbackText').value.trim();if(!message){$('contactFeedbackStatus').textContent='Vui lòng nhập nội dung trước khi gửi.';return;}const button=$('submitContactFeedback');button.disabled=true;$('contactFeedbackStatus').textContent='Đang gửi…';try{const response=await fetch('/api/contact/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,roomId:currentRoom,playerName:$('nameInput').value})}),result=await response.json();if(!response.ok||!result.ok){const error=new Error(result.error||'SEND_FAILED');error.status=response.status;throw error;}$('contactFeedbackStatus').textContent=result.emailDelivered?'Đã gửi góp ý đến quản trị viên qua email.':'Đã lưu góp ý trong bảng quản trị. Email chưa được gửi.';$('contactFeedbackText').value='';}catch(error){$('contactFeedbackStatus').textContent=error.status===503?'Máy chủ chưa cấu hình dịch vụ email; tin nhắn chưa được gửi.':error.status===429?'Bạn vừa gửi liên hệ gần đây. Vui lòng đợi một chút rồi thử lại.':'Chưa gửi được tin nhắn. Vui lòng thử lại hoặc gửi qua email bên trên.';}finally{button.disabled=false;}});
-$('shareCinemaBtn').onclick=()=>{if(!CINEMA_ROOM_IDS.includes(currentRoom))return;const invite=new URL(location.href);invite.search='';invite.hash='';invite.searchParams.set('room',currentRoom);$('cinemaInviteUrl').value=invite.href;$('inviteRoomName').textContent=roomState?.name||$('cinemaTitle').textContent;$('inviteCopyStatus').textContent='Người có liên kết sẽ được đưa vào đúng phòng chiếu này.';$('nativeShareCinemaInvite').classList.toggle('hidden',typeof navigator.share!=='function');openModal('shareCinemaModal');};
+$('shareCinemaBtn').onclick=async()=>{
+  const room=currentRoom;
+  if(!CINEMA_ROOM_IDS.includes(room))return;
+  const invite=new URL(location.pathname,location.origin);
+  invite.searchParams.set('room',room);
+  if(room===T1_CINEMA_ID&&canAdminPlayback()){
+    const response=await socket.timeout(6000).emitWithAck('cinema:invite').catch(()=>null);
+    if(!response?.ok)return toast('Chưa tạo được liên kết mời.');
+    if(room!==currentRoom)return;
+    invite.searchParams.set('invite',response.token);
+  }else if(room===T1_CINEMA_ID&&!rooms.find(entry=>entry.id===room)?.open){
+    return toast('Quản trị viên cấp liên kết khi Rạp T1 đang ẩn.');
+  }
+  $('cinemaInviteUrl').value=invite.href;
+  $('inviteRoomName').textContent=roomState?.name||$('cinemaTitle').textContent;
+  $('inviteCopyStatus').textContent=invite.searchParams.has('invite')?'Liên kết có hiệu lực trong 7 ngày.':'Người có liên kết sẽ được đưa vào đúng phòng chiếu này.';
+  $('nativeShareCinemaInvite').classList.toggle('hidden',typeof navigator.share!=='function');
+  openModal('shareCinemaModal');
+};
 async function copyCinemaInvite(){const input=$('cinemaInviteUrl'),status=$('inviteCopyStatus');try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(input.value);else{input.focus();input.select();if(!document.execCommand('copy'))throw new Error('COPY_FAILED');}status.textContent='Đã sao chép liên kết mời.';}catch{status.textContent='Không sao chép tự động được. Hãy chọn và sao chép liên kết trong ô.';input.focus();input.select();}}
-$('copyCinemaInvite').onclick=copyCinemaInvite;$('nativeShareCinemaInvite').onclick=async()=>{try{await navigator.share({title:'Mời bạn vào '+(roomState?.name||'phòng chiếu'),text:'Cùng vào xem phim với mình trên eParty.',url:$('cinemaInviteUrl').value});$('inviteCopyStatus').textContent='Đã mở bảng chia sẻ.';}catch(error){if(error.name!=='AbortError')$('inviteCopyStatus').textContent='Không mở được bảng chia sẻ. Bạn có thể sao chép liên kết.';}};
+$('copyCinemaInvite').onclick=copyCinemaInvite;$('nativeShareCinemaInvite').onclick=async()=>{try{await navigator.share({title:'Mời bạn vào '+(roomState?.name||'phòng chiếu'),text:'Cùng vào xem phim với mình trên Homeground Party.',url:$('cinemaInviteUrl').value});$('inviteCopyStatus').textContent='Đã mở bảng chia sẻ.';}catch(error){if(error.name!=='AbortError')$('inviteCopyStatus').textContent='Không mở được bảng chia sẻ. Bạn có thể sao chép liên kết.';}};
 $('fullscreenCinemaBtn').onclick=async()=>{if(!CINEMA_ROOM_IDS.includes(currentRoom))return;try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{$('fullscreenCinemaBtn').title='Trình duyệt không cho phép toàn màn hình';toast('Không thể bật toàn màn hình trong trình duyệt này');}};
 document.addEventListener('fullscreenchange',()=>{const active=!!document.fullscreenElement,button=$('fullscreenCinemaBtn');button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active));button.title=active?'Thoát toàn màn hình':'Bật toàn màn hình';button.setAttribute('aria-label',button.title);});
 document.addEventListener('click',event=>{if(event.target.closest('#restoreFunctions')&&document.fullscreenElement)document.exitFullscreen().catch(()=>{});});
@@ -1862,7 +2141,7 @@ $('bugReportForm').addEventListener('submit',async event=>{
   }
 });
 $('shopFunction').onclick=()=>{wardrobeReturnToProfile=false;wardrobeOnly=false;shopCategory='all';$('shopModal').classList.remove('wardrobe-mode');$('shopTitle').textContent='Cửa hàng thời trang';$('shopBalance').classList.remove('hidden');openModal('shopModal');loadShop();};
-$('cinemaRoomPicker').onclick=$('roomsFunction').onclick=()=>$('roomsBtnCinema').click();$('lobbyFunction').onclick=()=>$('backPlaza').click();$('seatsFunction').onclick=()=>$('seatsBtn').click();$('queueFunction').onclick=()=>$('queueBtn').click();$('chatFunction').onclick=()=>$('chatToggle').click();
+$('cinemaRoomPicker').onclick=$('roomsFunction').onclick=()=>$('roomsBtnCinema').click();$('lobbyFunction').onclick=()=>join('plaza');$('seatsFunction').onclick=()=>$('seatsBtn').click();$('queueFunction').onclick=()=>$('queueBtn').click();$('chatFunction').onclick=()=>$('chatToggle').click();
 $('ownerFunction').onclick=()=>toggleFunctionalPanel('ownerPanel');$('optionsFunction').onclick=()=>toggleFunctionalPanel('optionsPanel');$('hideFunctions').onclick=()=>{document.getElementById('app').classList.add('functions-hidden');$('cinemaPanel').classList.add('functions-hidden');$('restoreFunctions').classList.remove('hidden');hideFunctionalPanel('optionsPanel');};function showFunctionUi(){document.getElementById('app').classList.remove('functions-hidden');$('cinemaPanel').classList.remove('functions-hidden');$('restoreFunctions').classList.add('hidden');}$('restoreFunctions').onclick=showFunctionUi;$('wardrobeFunction').onclick=()=>openWardrobe(false);
 function buildMediaPayload(){const raw=$('mediaUrl').value.trim(),title=$('mediaName').value.trim(),description=$('mediaDescriptionInput').value.trim(),source=detectMediaSource(raw);if(source.kind==='unsupported')return null;const type=source.kind==='youtube'?(mediaTab==='livestream'?'livestream':'video'):source.kind;return {type,videoId:source.videoId||'',url:source.url,title,description};}
 function updateMediaSourceHint(){
@@ -1917,7 +2196,7 @@ async function submitMedia(override=false,replacement=null){
     const result=mediaIntent==='tower'
       ?await new Promise(resolve=>socket.timeout(9000).emit('tower:load',payload,(error,response)=>resolve(error?null:response)))
       :replacement?await cinemaAction('hostReplace',replacement)
-        :await cinemaAction(override?'replace':'add',{media:payload,keepInterrupted:$('keepInterruptedMedia').checked});
+        :await cinemaAction(override?'replace':'add',{media:payload,keepInterrupted:$('keepInterruptedMedia').checked,replay:$('replayChoice').value});
     if(!result?.ok){
       if(currentRoom===room&&mediaDraftKey===draftKey)showMediaStatus(playbackError(result?.error));
       return;
@@ -1941,7 +2220,7 @@ let queueRenderKey='';
 function renderQueue(){
   const items=roomState?.queue||[],admin=canAdminPlayback();
   const hostItems=canReplaceFormerHostMedia()?roomState.hostQueueIds||[]:[];
-  $('queueCount').textContent='EPARTY ONLINE / '+items.length+' ĐỀ XUẤT';
+  $('queueCount').textContent='HOMEGROUND PARTY ONLINE / '+items.length+' ĐỀ XUẤT';
   $('queueOnline').textContent=(roomState?.count||0)+' người đang cùng xem';
   $('queueEmpty').classList.toggle('hidden',!!items.length);
   const key=JSON.stringify([currentRoom,items,videoState.media,videoState.playing,videoState.streamStatus,admin,hostItems]);
@@ -2045,6 +2324,8 @@ function contextualAction(){
   const u=world.local.userData,patient=world.icu?.patient(playerId);
   if(patient)return ['entering','releaseQueue','releaseCare','leaving'].includes(patient.phase)?null:{action:'icuLeave',id:patient.id};
   if(inLocalIcu()&&!u.wheelchairId&&!u.seated&&!u.chest?.active&&!world.blocksStandingMovement()&&!ownedOxygen()){
+    const supply=world.icu.nearbySupply(world.local);
+    if(supply)return {...supply,action:supply.open?'icuSupplyClose':'icuSupplyOpen'};
     const curtain=world.icu.nearbyCurtain(world.local);
     if(curtain)return {action:world.icu.state?.curtains?.[curtain]?.closed?'icuCurtainOpen':'icuCurtainClose',id:curtain};
     const bed=world.icu.nearby(world.local);
@@ -2072,6 +2353,7 @@ const contextualLabels={seat:['Ngồi trên ghế','icon-context-seat'],sit:['Ng
   exit:['Rời xe lăn','icon-event-wheelchair'],wave:['Vẫy cờ','icon-event-flag'],oxygen:['Sử dụng bình oxy','icon-oxygen-cylinder'],
   doorOpen:['Mở cửa','icon-t1-door-open','E'],doorClose:['Đóng cửa','icon-t1-door-close','Q'],
   icuCurtainOpen:['Mở rèm','icon-t1-door-open','E'],icuCurtainClose:['Kéo rèm','icon-t1-door-close','E'],
+  icuSupplyOpen:['Mở ngăn thiết bị','icon-t1-door-open','E'],icuSupplyClose:['Đóng ngăn thiết bị','icon-t1-door-close','E'],
   icuReserve:['Nằm trên giường','icon-icu-bed','E'],icuLeave:['Rời giường','icon-icu-bed','Q']};
 let icuPending=false;
 function inLocalIcu(){
@@ -2084,6 +2366,7 @@ function refreshIcuUi(){
   $('icuFunction').classList.toggle('hidden',!inside);
   if(refreshIcuUi.inside!==inside){
     refreshIcuUi.inside=inside;
+    $('cinemaPanel').classList.toggle('icu-active',inside);
     if(!inside)world?.restoreIcuFocus();
     updateRoomToolbars();
   }
@@ -2118,7 +2401,10 @@ function requestIcu(action,data={}){
     refreshIcuUi();
     if(!inLocalIcu()||!error&&result?.ok)return;
     const messages={ICU_DISTANCE:'Hãy đến cạnh giường và dừng các tương tác đang thực hiện.',
-      ICU_OCCUPIED:'Giường này đang được sử dụng.',ICU_NOT_READY:'Điều dưỡng đang chuẩn bị thiết bị.'};
+      ICU_ROUTE:'Không có lối đến giường. Hãy mở rèm hoặc đến từ một vị trí khác.',
+      ICU_OCCUPIED:'Giường này đang được sử dụng.',ICU_NOT_READY:'Điều dưỡng đang chuẩn bị thiết bị.',
+      ICU_EQUIPMENT_BUSY:'Thiết bị đang được đội ICU sử dụng.',
+      ICU_EQUIPMENT_BLOCKED:'Có người đứng trong khoảng mở ngăn thiết bị.'};
     toast(messages[result?.error]||'Chưa thể thực hiện thao tác ICU.');
   });
   if(action!=='condition')world.focusControls();
@@ -2134,6 +2420,7 @@ $('icuPanel').onclick=event=>{
   if(btn&&!btn.disabled)requestIcu('condition',{condition:btn.dataset.icuCondition});
 };
 $('closeIcuBoard').onclick=()=>hideFunctionalPanel('icuBoardPanel');
+world.onIcuSupply=({id,index})=>requestIcu('supply',{id,index});
 world.onIcuBoard=id=>{
   if(!inLocalIcu())return;
   socket.timeout(2500).emit('icu:action',{action:'board',bed:id},(error,result)=>{
@@ -2162,6 +2449,10 @@ function refreshContextPrompt(context=contextualAction()){
 function handleContextInteraction(key){
   const context=contextualAction();
   if(!context)return false;
+  if(context.action==='icuSupplyOpen'||context.action==='icuSupplyClose'){
+    if(!key||key==='E')requestIcu('supply',{id:context.id,index:context.index});
+    return true;
+  }
   if(context.action==='icuCurtainOpen'||context.action==='icuCurtainClose'){
     if(!key||key==='E')requestIcu('curtain',{bed:context.id});
     return true;
@@ -2303,6 +2594,49 @@ $('returnEventChair').onclick=()=>{
   const chair=ownedChair(null,contextualAction()?.id)??ownedChair();
   if(chair)sendEquipment({action:'return',id:chair.id});
 };
+const touchPostureLabels={prone:'Nằm sấp',chest:'Ôm ngực',floor:'Ngồi trên sàn'};
+function readTouchState(context=contextualAction(),keys){
+  const postures=CINEMA_ROOM_IDS.includes(currentRoom)&&!world.icu?.patient(playerId)&&!world.doorActor(world.local);
+  const local=world.local?.userData;
+  const postureExit=postureExitState(),contextLabel=contextualLabels[context?.action];
+  const modifier=key=>postures&&postureShortcut('Key'+key,keys?.ShiftLeft,keys?.ControlLeft);
+  const modifiedE=modifier('E'),modifiedQ=modifier('Q');
+  let interact=null,exit=null;
+  if(modifiedE)interact={label:touchPostureLabels[modifiedE]};
+  else if(contextLabel&&contextLabel[2]!=='Q'&&context.action!=='exit')interact={label:contextLabel[0]};
+  else if(currentRoom==='plaza'&&world.nearTicket())interact={label:'Quầy vé'};
+  if(modifiedQ)exit={label:touchPostureLabels[modifiedQ]};
+  else if(postureExit)exit={label:postureExit.stand?'Đứng dậy':'Dừng ôm ngực',disabled:postureExit.disabled};
+  else if(context?.action==='exit')exit={label:'Rời xe lăn'};
+  else if(world.localSeat||world.localBench||world.seatAction)exit={label:'Đứng dậy'};
+  else if(contextLabel?.[2]==='Q')exit={label:contextLabel[0]};
+  return {interact,exit,postures,first:world.cameraMode==='first',
+    jump:!!local&&!local.seated&&!local.wheelchairId&&!world.seatAction&&!world.blocksStandingMovement()&&!ownedOxygen()};
+}
+const touchControls=mountMobileControls($('touchControls'),world,{
+  isAvailable:()=>Boolean(world.local&&socket.connected&&!joinPendingRoom&&!platformRestricted&&!pendingPolicy),
+  isBlocked:()=>Boolean(policyGate.open||hostReplaceDialog.open||
+    (activeFunctionalPanel&&$(activeFunctionalPanel)?.getClientRects().length)||
+    [...document.querySelectorAll('.modal:not(.hidden)')].some(panel=>panel.getClientRects().length)),
+  readState:readTouchState,
+  run(command){
+    if(inLocalIcu())world.icu.unlockAudio();
+    if(command==='interact'||command==='exit'){
+      const key=command==='interact'?'E':'Q',keys=world.touchKeys;
+      const action=postureShortcut('Key'+key,keys?.ShiftLeft,keys?.ControlLeft);
+      if(action)requestAction(action);
+      else performGameInteraction(key);
+    }else if(command==='jump')world.requestJump();
+    else if(command==='zoomIn'||command==='zoomOut')world.zoom(command==='zoomIn'?1:-1);
+    touchControls.refresh();
+  }
+});
+$('plazaTouchCamera').onclick=event=>{
+  event.currentTarget.setAttribute('aria-pressed',String(world.toggleCameraMode()));
+  refreshCameraButtons();touchControls.refresh();
+};
+socket.on('disconnect',()=>{touchControls.cancel();touchControls.refresh();});
+world.onTouchCameraChanged=refreshCameraButtons;
 setInterval(()=>{
   $('ticketCard').classList.toggle('nearby',currentRoom==='plaza'&&world.nearTicket());
   refreshOxygenControls();
@@ -2314,6 +2648,7 @@ setInterval(()=>{
   postureButton.querySelector('use').setAttribute('href',postureExit?.stand?'#action-stand':'#action-chest');
   const context=contextualAction();
   refreshContextPrompt(context);
+  touchControls.refresh(context);
   const returnable=ownedChair(null,context?.id)??ownedChair();
   $('returnEventChair').classList.toggle('hidden',!returnable);
   $('returnEventChair').disabled=!returnable||!!returnable.portal||equipmentPending;

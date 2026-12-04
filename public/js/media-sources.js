@@ -1,5 +1,15 @@
 const YOUTUBE_HOSTS = new Set(['youtube.com','m.youtube.com','music.youtube.com','youtu.be','youtube-nocookie.com']);
-const VIDEO_EXTENSIONS = new Map([['.mp4','direct'],['.m4v','direct'],['.webm','direct'],['.ogv','direct'],['.ogg','direct'],['.m3u8','hls']]);
+const VIDEO_EXTENSIONS = new Map([['.mp4','direct'],['.m4v','direct'],['.webm','direct'],['.ogv','direct'],['.ogg','direct'],['.m3u8','hls'],['.mpd','dash']]);
+export function officialEmbedUrl(url){
+  try{
+    const p=new URL(url);
+    if(p.protocol!=='https:'||p.username||p.password)return '';
+    if(p.hostname==='player.vimeo.com'&&/^\/video\/\d+\/?$/.test(p.pathname))return p.href;
+    if(p.hostname==='www.dailymotion.com'&&/^\/embed\/video\/[\w-]+\/?$/.test(p.pathname))return p.href;
+    if(p.hostname==='geo.dailymotion.com'&&/^\/player\/[\w-]+\.html$/.test(p.pathname)&&/^[\w-]+$/.test(p.searchParams.get('video')||''))return p.href;
+  }catch{}
+  return '';
+}
 
 export function detectMediaSource(value) {
   const raw=String(value||'').trim();
@@ -15,8 +25,8 @@ export function detectMediaSource(value) {
   if(path.endsWith('/whep')||path.endsWith('/whep/'))return{kind:'webrtc',url:url.href};
   const extension=[...VIDEO_EXTENSIONS.keys()].find(ext=>path.endsWith(ext));
   if(extension)return{kind:VIDEO_EXTENSIONS.get(extension),url:url.href};
-  if(/\.(mpd)$/.test(path))return{kind:'unsupported',url:url.href,reason:'DASH chưa được bật; hiện hỗ trợ HLS'};
-  return{kind:'web',url:url.href,reason:'Trang web cần cho phép nhúng'};
+  if(officialEmbedUrl(url.href))return{kind:'web',url:url.href};
+  return{kind:'web',url:url.href,reason:'Hãy dùng liên kết video trực tiếp hoặc trình phát nhúng chính thức.'};
 }
 
 export function validMediaUrl(url) {
@@ -26,8 +36,9 @@ export function validMediaUrl(url) {
 export function playbackCapabilities(media){
   const known=media?.type;
   const live=media?.live===true;
-  const seek=known==='video'||known==='direct'||(known==='hls'&&media.live===false);
+  const vimeo=known==='web'&&String(media.url).startsWith('https://player.vimeo.com/video/');
+  const seek=!live&&(known==='video'||known==='direct'||known==='dash'||vimeo||(known==='hls'&&media.live===false));
   const dvr=known==='hls'&&live&&media.liveWindow>2;
   return {live,seek,dvr,goLive:dvr||known==='webrtc',
-    transport:['video','livestream','direct','hls','webrtc'].includes(known)};
+    transport:vimeo||['video','livestream','direct','hls','dash','webrtc'].includes(known)};
 }

@@ -1,4 +1,4 @@
-import {createCinemaManager} from './playback-ui.js?v=20261127-02';
+import {createCinemaManager} from './playback-ui.js?v=20261203-04';
 import {CHAIR_LIMIT,EVENT_PERMISSIONS,EVENT_TIME_ZONE,eventWindow} from './event-items.js?v=20261128-01';
 import {T1_ACTIONS,t1CinemaSettings} from './t1-cinema.js';
 import {CINEMA_EFFECTS,EFFECT_PERMISSIONS,ROBOT_LABELS,AUTHORITY_LABELS,BURSTS} from './cinema-effects.js?v=1';
@@ -140,21 +140,21 @@ export function createModerationUi({openModal,closeModals,closeChatReport,toast,
     {label:'Hạn chế',icon:'icon-admin-shield',items:{all:'Tất cả',chat:'Cấm chat',account:'Cấm tài khoản',ip:'Cấm IP',combined:'Cấm kết hợp'}},
     {label:'Phòng chiếu',icon:'icon-media-video',items:{cinemas:'Phòng chiếu'}},
     {label:'Thiết bị rạp',icon:'icon-cinema-spotlight',items:{cinemaEffects:'Thiết bị rạp'}},
-    {label:'Trang bị T1',icon:'icon-event-flag',items:{eventEquipment:'Trang bị T1'},eventOnly:true},
-    {label:'Rạp T1',icon:'icon-media-video',items:{t1Cinema:'Rạp T1 và hành động đặc biệt'}},
+    {label:'T1',icon:'icon-event-flag',items:{eventEquipment:'Trang bị T1',t1Cinema:'Rạp T1'},disclosure:true},
     {label:'Nhật ký',icon:'icon-admin-history',items:{audit:'Nhật ký'},ownerOnly:true},
     {label:'Quản trị viên',icon:'icon-admin-users',items:{administrators:'Quản trị viên'},ownerOnly:true}
   ];
   const reportCategories={reports:'inbox',chatReports:'chat',bugReports:'bug',contact:'contact'};
   let role='guest',eventPermissions=[],tab='reports',query='',filter='all',typeFilter='all',offset=0,sequence=0;
-  let saving=false,openReportId=null,eventManager=null,t1Manager=null,effectsManager=null;
+  let saving=false,openReportId=null,eventManager=null,t1Manager=null,effectsManager=null,t1Expanded=false;
   let restriction=null,restrictionStart=0,mute=null,muteStart=0,reportMessage=null;
   const content=$('adminContent'), status=$('adminStatus');
   const navigation=$('adminTabs'),subnavigation=$('adminSubtabs');
   const setStatus=text=>{status.textContent=text||'';};
   const fullAdmin=()=>role==='admin'||role==='owner';
   const permitted=()=>fullAdmin()||eventPermissions.length>0;
-  const accessibleGroups=()=>groups.filter(group=>(fullAdmin()||group.eventOnly)&&(!group.ownerOnly||role==='owner'));
+  const accessibleGroups=()=>fullAdmin()?groups.filter(group=>!group.ownerOnly||role==='owner'):
+    [{...groups.find(group=>group.disclosure),items:{eventEquipment:'Trang bị T1'}}];
   function setRole(next,permissions=[]){
     const previous=role,previousPermissions=eventPermissions.join();
     role=Object.hasOwn(roles,next)?next:'guest';
@@ -206,14 +206,30 @@ export function createModerationUi({openModal,closeModals,closeChatReport,toast,
       }
       return element;
     }
-    navigation.replaceChildren(...available.map(group=>navButton(group.label,Object.keys(group.items)[0],group===active,group.icon)));
+    navigation.replaceChildren(...available.map(group=>{
+      const first=Object.keys(group.items)[0];
+      const element=navButton(group.label,first,group===active,group.icon);
+      if(!group.disclosure)return element;
+      element.classList.add('admin-disclosure');
+      element.removeAttribute('aria-pressed');
+      element.setAttribute('aria-controls',subnavigation.id);
+      element.setAttribute('aria-expanded',String(group===active&&t1Expanded));
+      element.insertAdjacentHTML('beforeend','<svg class="toolbar-symbol admin-disclosure-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>');
+      element.onclick=()=>{
+        if(group===active){t1Expanded=!t1Expanded;renderNavigation();}
+        else switchTo(first);
+        navigation.querySelector('.admin-disclosure')?.focus();
+      };
+      return element;
+    }));
     const items=Object.entries(active.items);
-    subnavigation.hidden=items.length===1;
+    subnavigation.hidden=active.disclosure?!t1Expanded:items.length===1;
     subnavigation.replaceChildren(...(subnavigation.hidden?[]:items.map(([key,text])=>navButton(text,key,key===tab))));
     focusFrom?.querySelector('[aria-pressed="true"]')?.focus();
   }
   function switchTo(key,focusFrom){
     tab=key;query='';filter='all';typeFilter='all';offset=0;setStatus('');
+    t1Expanded=key==='eventEquipment'||key==='t1Cinema';
     renderNavigation(focusFrom);
     load();
   }
@@ -559,7 +575,7 @@ export function createModerationUi({openModal,closeModals,closeChatReport,toast,
     let current=t1CinemaSettings(),busy=false,ready=false,revision=0;
     const rows=new Map();
     for(const [id,label] of [
-      ['open','Mở Rạp T1'],['actionsEnabled','Mở hành động đặc biệt'],
+      ['open','Hiện Rạp T1 trong danh sách công khai'],['actionsEnabled','Mở hành động đặc biệt'],
       ...Object.entries(T1_ACTIONS).map(([action,value])=>[action,value.label])
     ]){
       const input=node('input');
@@ -572,10 +588,6 @@ export function createModerationUi({openModal,closeModals,closeChatReport,toast,
       input.onchange=async()=>{
         if(!ready||busy)return;
         const enabled=input.checked;
-        if(id==='open'&&!enabled&&!confirm('Đóng Rạp T1 và đưa người đang xem về phòng chờ?')){
-          render(current);
-          return;
-        }
         busy=true;
         for(const {input} of rows.values())input.disabled=true;
         try{
@@ -594,7 +606,7 @@ export function createModerationUi({openModal,closeModals,closeChatReport,toast,
       for(const [id,{input,state}] of rows){
         input.checked=current.actions[id]??current[id];
         input.disabled=busy;
-        state.textContent=input.checked?'Đang bật':'Đang tắt';
+        state.textContent=id==='open'?(input.checked?'Công khai':'Đang ẩn'):(input.checked?'Đang bật':'Đang tắt');
       }
     }
     async function load(){

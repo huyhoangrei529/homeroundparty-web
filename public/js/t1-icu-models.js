@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import {ICU_ROOM,ICU_BEDS,ICU_PASSAGE,ICU_ENTRY_Z,ICU_MATTRESS,ICU_GEAR,ICU_STAFF_ROOM,ICU_STAFF_DOOR_HALF,ICU_RECEPTION,ICU_STAFF} from './t1-icu-layout.js';
+import {ICU_ROOM,ICU_BEDS,ICU_PASSAGE,ICU_ENTRY_Z,ICU_MATTRESS,ICU_CART_IDS,ICU_SUPPLIES,ICU_BAG_IDS,ICU_HANDLE_BACK,
+  ICU_STAFF_ROOM,ICU_STAFF_DOOR_HALF,ICU_RECEPTION,ICU_MEETING,ICU_STAFF} from './t1-icu-layout.js';
+import {ICU_MEDICATION_PROPS} from './t1-icu-simulation.js';
 
 const v=(x,y,z)=>new THREE.Vector3(x,y,z);
 export function buildIcuGeometry(world){
@@ -13,6 +15,8 @@ export function buildIcuGeometry(world){
     mask:new THREE.MeshStandardMaterial({color:'#80c3cb',transparent:true,opacity:.48,roughness:.33}),
     linen:mat('#fafcf4'),tube:mat('#83b6af'),fabric:mat('#72aaa1'),
     lit:new THREE.MeshBasicMaterial({color:'#d9e6e6'}),sign:new THREE.MeshBasicMaterial({color:'#bbdedb'})};
+  m.ceiling.emissive.set('#b9cbd0');
+  m.ceiling.emissiveIntensity=.12;
   const box=(parent,x,y,z,w,h,d,material,name)=>{
     const mesh=world.addBox(parent,x,y,z,w,h,d,material);
     mesh.castShadow=false;mesh.receiveShadow=false;
@@ -27,8 +31,16 @@ export function buildIcuGeometry(world){
   const mount=(geometry,material,parent,x,y,z)=>{
     const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);parent.add(mesh);return mesh;
   };
-  const cylinder=(parent,x,y,z,r,length,material)=>mount(new THREE.CylinderGeometry(r,r,length,10),material,parent,x,y,z);
-  const sphere=(parent,x,y,z,r,material)=>mount(new THREE.SphereGeometry(r,12,8),material,parent,x,y,z);
+  const cylinders=new Map(),spheres=new Map();
+  const cylinder=(parent,x,y,z,r,length,material)=>{
+    const key=`${r}:${length}`;
+    if(!cylinders.has(key))cylinders.set(key,new THREE.CylinderGeometry(r,r,length,10));
+    return mount(cylinders.get(key),material,parent,x,y,z);
+  };
+  const sphere=(parent,x,y,z,r,material)=>{
+    if(!spheres.has(r))spheres.set(r,new THREE.SphereGeometry(r,12,8));
+    return mount(spheres.get(r),material,parent,x,y,z);
+  };
   const label=(parent,text,x,y,z,width,height,rotation=0)=>{
     const c=document.createElement('canvas');c.width=512;c.height=104;
     const g=c.getContext('2d');g.fillStyle='#2a5765';g.fillRect(0,0,512,104);g.fillStyle='#eef7f3';
@@ -57,38 +69,60 @@ export function buildIcuGeometry(world){
   }
   cam(maxX,3.96,mid,.22,1.28,opening*2,m.wall);
   cam(ICU_STAFF_ROOM.maxX,height/2,mid,.22,height,depth,m.wall);
-  label(root,'Phòng trực bác sĩ',maxX-.13,3.6,mid,2.64,.39,-Math.PI/2);
-  label(root,'LỄ TÂN ICU',ICU_RECEPTION.x-.66,.90,mid,2.18,.26,-Math.PI/2);
+  label(root,'PHÒNG GIAO BAN',maxX-.13,3.6,mid,2.64,.39,-Math.PI/2);
   const desk=ICU_RECEPTION,deskDepth=2*desk.halfZ;
-  box(root,desk.x,.57,mid,.92,1.14,deskDepth,m.white,'ICU reception desk');
-  box(root,desk.x-.467,.52,mid,.033,.66,deskDepth-.28,m.blue);
-  box(root,desk.x-.485,.20,mid,.046,.033,deskDepth-.25,m.lit);
-  box(root,desk.x,1.15,mid,1.05,.11,deskDepth+.07,m.white);
+  box(root,desk.x-.45,.71,mid,.23,1.42,deskDepth,m.white,'ICU reception front counter');
+  box(root,desk.x-.584,.50,mid,.042,.65,deskDepth-.25,m.blue);
+  box(root,desk.x-.611,.20,mid,.018,.026,deskDepth-.25,m.lit);
+  box(root,desk.x-.45,desk.frontY-.04,mid,.32,.08,deskDepth+.03,m.white);
+  box(root,desk.x+.11,desk.workY-.036,mid,1,.072,deskDepth,m.white,'ICU reception worktop');
+  for(const dz of [-1.99,0,1.99])box(root,desk.x+.08,.40,mid+dz,.93,.80,.07,m.panel);
+  label(root,'QUẦY TIẾP ĐÓN · ICU',desk.x-.566,1.12,mid,2.45,.29,-Math.PI/2);
   for(const clerk of ICU_STAFF.filter(n=>n.reception)){
-    const z=clerk.z;
-    box(root,desk.x-.05,1.43,z,.095,.43,.68,m.dark,'ICU reception monitor');
-    box(root,desk.x+.007,1.43,z,.016,.356,.594,m.navy);
-    box(root,desk.x,1.23,z,.12,.14,.095,m.rubber);
-    box(root,desk.x+.31,1.225,z,.20,.028,.49,m.rubber,'ICU keyboard');
-    box(root,desk.x+.29,1.231,z+.34,.105,.038,.065,m.dark,'ICU mouse');
+    const z=clerk.seat.z,y=desk.workY;
+    box(root,desk.x-.05,y+.36,z,.041,.37,.62,m.dark,'ICU reception monitor');
+    box(root,desk.x-.026,y+.36,z,.008,.335,.584,m.navy);
+    box(root,desk.x-.092,y+.14,z,.06,.25,.055,m.rubber);
+    box(root,desk.x-.07,y+.018,z,.21,.036,.29,m.rubber);
+    box(root,desk.keysX,y+.015,z,.19,.03,.46,m.rubber,'ICU keyboard');
+    for(const dx of [-.054,0,.054])box(root,desk.keysX+dx,y+.032,z,.038,.013,.40,m.navy);
+    box(root,desk.keysX+.013,y+.022,z+.31,.12,.044,.074,m.dark,'ICU mouse');
     const towerZ=z+(z<mid?-.59:.59);
-    box(root,desk.x-.105,1.37,towerZ,.32,.33,.17,m.dark,'ICU reception computer');
-    box(root,desk.x+.06,1.44,towerZ,.015,.02,.035,m.sign);
+    box(root,desk.x-.105,y+.128,towerZ,.27,.256,.16,m.dark,'ICU reception computer');
+    box(root,desk.x+.036,y+.177,towerZ,.008,.015,.029,m.sign);
   }
+  const table=ICU_MEETING,tableMaterial=mat('#645449',.63);
+  box(root,table.x,table.height-.055,mid,2*table.halfX,.11,2*table.halfZ,tableMaterial,'ICU meeting table');
+  for(const end of [-1,1]){
+    box(root,table.x,.42,mid+end*4.34,.84,.84,.15,m.dark);
+    box(root,table.x,.052,mid+end*4.34,1.25,.104,.37,m.dark);
+  }
+  const screenZ=minZ+.15;
+  box(root,table.x,2.52,screenZ,3.48,1.98,.09,m.dark,'ICU decorative presentation screen');
+  box(root,table.x,2.52,screenZ+.053,3.34,1.85,.021,m.panel);
   const chairGray=mat('#7a8892'),wood=mat('#835839',.67);
   for(const actor of ICU_STAFF){
     const {x,z}=actor.seat,seat=actor.wood?wood:chairGray;
-    box(root,x,.49,z,.53,.143,.56,seat,'ICU staff chair');
-    box(root,x+.245,.79,z,.104,.61,.55,seat);
+    const chair=new THREE.Group();chair.position.set(x,0,z);chair.rotation.y=actor.seat.rotation;root.add(chair);
+    box(chair,0,.49,0,.54,.143,.55,seat,'ICU staff chair');
+    box(chair,0,.79,-.244,.54,.61,.104,seat);
     if(actor.wood){
       for(const dx of [-.185,.185])for(const dz of [-.205,.205])
-        box(root,x+dx,.22,z+dz,.055,.44,.055,wood);
+        box(chair,dx,.22,dz,.055,.44,.055,wood);
     }else{
-      cylinder(root,x,.259,z,.063,.39,m.chrome);
-      box(root,x,.104,z,.57,.045,.07,m.rubber);
-      box(root,x,.104,z,.067,.045,.57,m.rubber);
+      cylinder(chair,0,.259,0,.063,.39,m.chrome);
+      box(chair,0,.104,0,.57,.045,.07,m.rubber);
+      box(chair,0,.104,0,.067,.045,.57,m.rubber);
       for(const [dx,dz] of [[-1,0],[1,0],[0,-1],[0,1]])
-        cylinder(root,x+dx*.248,.053,z+dz*.248,.046,.036,m.rubber).rotation.z=Math.PI/2;
+        cylinder(chair,dx*.248,.053,dz*.248,.046,.036,m.rubber).rotation.z=Math.PI/2;
+    }
+    if(actor.meeting){
+      const side=Math.sign(x-table.x),mx=table.x+side*.47;
+      box(root,mx,table.height+.015,z,.18,.03,.088,m.dark,'ICU conference microphone');
+      const points=[v(mx,table.height+.024,z),v(mx,table.height+.19,z),v(mx+side*.09,table.height+.25,z)];
+      const curve=new THREE.CatmullRomCurve3(points);
+      mount(new THREE.TubeGeometry(curve,7,.012,5,false),m.rubber,root,0,0,0);
+      sphere(root,mx+side*.09,table.height+.25,z,.024,m.dark);
     }
   }
   for(const [a,b] of [[minZ,ICU_PASSAGE.minZ],[ICU_PASSAGE.maxZ,maxZ]]){
@@ -99,7 +133,7 @@ export function buildIcuGeometry(world){
     cam((near+minX)/2,height/2,z+(z<ICU_ENTRY_Z?-.116:.116),minX-near,.0+height,.22,m.panel);
   }
   cam(minX,height-.49,ICU_ENTRY_Z,.22,.98,ICU_PASSAGE.maxZ-ICU_PASSAGE.minZ,m.panel);
-  label(root,'ICU · MÔ PHỎNG',minX+.13,3.94,ICU_ENTRY_Z,2.16,.37,Math.PI/2);
+  label(root,'KHU VỰC HỒI SỨC · ICU',minX+.13,3.94,ICU_ENTRY_Z,2.16,.37,Math.PI/2);
   for(let x=minX+1.4;x<ICU_STAFF_ROOM.maxX;x+=2.70){
     box(root,x,height-.112,ICU_ENTRY_Z,.016,.08,depth,m.trim);
     for(const z of [minZ+2.0,ICU_ENTRY_Z,maxZ-2.0]){
@@ -109,15 +143,12 @@ export function buildIcuGeometry(world){
   }
   const lights=[];
   for(const x of [22,33,43,50]){
-    const fill=new THREE.PointLight('#eef2ef',43,12.5,2);
-    fill.position.set(x,4.05,ICU_ENTRY_Z);fill.visible=false;root.add(fill);lights.push(fill);
-  }
-  for(const side of [-1,1]){
-    box(root,43.45,.94,ICU_ENTRY_Z+side*6.72,2.52,1.88,1.32,m.white,'ICU supply cabinet');
-    for(const x of [42.87,43.72,44.55]){
-      box(root,x,1.0,ICU_ENTRY_Z+side*6.04,.74,1.43,.044,m.trim);
-      box(root,x-.23,1.05,ICU_ENTRY_Z+side*5.99,.045,.19,.051,m.chrome);
-    }
+    const fill=new THREE.SpotLight('#eef2ef',22,12.5,Math.PI/3,.82,1.65);
+    fill.position.set(x,4.2,ICU_ENTRY_Z);
+    fill.target.position.set(x,.3,ICU_ENTRY_Z);
+    fill.visible=false;
+    root.add(fill,fill.target);
+    lights.push(fill);
   }
   function softSurface(parent,x,y,z,w,h,d,material,name){
     const geometry=new THREE.BoxGeometry(w,h,d,14,1,23);
@@ -131,8 +162,6 @@ export function buildIcuGeometry(world){
     const mesh=mount(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:'#13252e',toneMapped:false}),parent,x,y,z);
     mesh.rotation.y=rotation;return mesh;
   }
-  const tvCanvas=document.createElement('canvas');tvCanvas.width=512;tvCanvas.height=288;
-  const tvTexture=new THREE.CanvasTexture(tvCanvas);tvTexture.colorSpace=THREE.SRGBColorSpace;
   for(const b of ICU_BEDS){
     const bay=new THREE.Group();root.add(bay);bay.name='ICU bay '+b.id;
     const {x,z,side}=b;
@@ -143,9 +172,10 @@ export function buildIcuGeometry(world){
     const mattress=softSurface(deck,x,ICU_MATTRESS-.076,z,1.50,.152,2.91,m.linen,'ICU mattress');
     const pillow=softSurface(deck,x,ICU_MATTRESS+.047,z+side*1.02,.94,.094,.59,m.linen,'ICU pillow');
     const blanket=softSurface(deck,x,ICU_MATTRESS+.015,z-side*.99,1.35,.03,.65,m.blanket,'ICU blanket');
-    const rail=new THREE.Group();rail.name='ICU movable side rail';deck.add(rail);
+    const rails=[new THREE.Group(),new THREE.Group()];
+    for(const rail of rails){rail.name='ICU movable side rail';deck.add(rail);}
     for(const dx of [-.77,.77]){
-      const parent=dx>0?rail:deck;
+      const parent=rails[dx>0?1:0];
       box(parent,x+dx,.98+lowered,z+side*.41,.062,.13,1.0,m.white);
       box(parent,x+dx,.91+lowered,z+side*.41,.025,.22,.64,m.blue);
       for(const dz of [-1.06,1.06]){
@@ -179,7 +209,7 @@ export function buildIcuGeometry(world){
     const tv=screen(bay,x,2.91,b.tv.z+side*.036,1.63,1.63*9/16,side===1?0:Math.PI);
     for(const dx of [-.857,.857])box(bay,x+dx,2.91,b.tv.z+side*.022,.058,1.01,.022,bezel);
     for(const dy of [-.483,.483])box(bay,x,2.91+dy,b.tv.z+side*.022,1.72,.050,.022,bezel);
-    tv.name='ICU television';tv.material.color.set('#ffffff');tv.material.map=tvTexture;
+    tv.name='ICU television';tv.material.color.set('#000000');tv.material.toneMapped=false;
     const wallZ=side===1?maxZ:minZ,faceZ=wallZ-side*.176;
     box(bay,x,1.44,wallZ-side*.137,3.02,.295,.059,m.blue,'Wall-mounted medial supply rail');
     const socket=(sx,border,body)=>{
@@ -202,6 +232,9 @@ export function buildIcuGeometry(world){
     }
     const board=label(bay,'',x,.91+lowered,z-side*1.578,.91,.37,side===1?Math.PI:0);
     deck.add(board);board.name='ICU patient board';board.userData.icuBoard=b.id;
+    const holder=box(deck,x-.34,.74+lowered,z-side*1.632,.23,.045,.077,m.trim,'ICU pen holder');
+    const pen=cylinder(deck,holder.position.x,.774+lowered,holder.position.z,.009,.136,m.navy);
+    pen.rotation.z=Math.PI/2;
     const curtainGeometry=new THREE.PlaneGeometry(1,1,32,10);
     const curtainMaterial=m.fabric.clone();curtainMaterial.side=THREE.DoubleSide;
     const curtain=mount(curtainGeometry,curtainMaterial,bay,x+2.16,1.78,z+side*1.45);
@@ -232,43 +265,150 @@ export function buildIcuGeometry(world){
     const cuffTube=Array.from({length:4},()=>cylinder(bay,0,0,0,.011,1,m.rubber));
     const fingerWire=Array.from({length:4},()=>cylinder(bay,0,0,0,.0065,1,m.navy));
     const wires=electrodes.map(()=>Array.from({length:4},()=>cylinder(bay,0,0,0,.0065,1,m.navy)));
-    beds.set(b.id,{bay,m,monitor,indicator,tv,mask,cuff,finger,electrodes,hoseParts,wires,mattress,pillow,blanket,rail,deck,strap,tab,clip,control,cuffTube,fingerWire,ecgRack,warning,board,curtain,oxygenOutlet,gasPlug,gasHose,bvmDock});
+    beds.set(b.id,{bay,m,monitor,indicator,tv,mask,cuff,finger,electrodes,hoseParts,wires,mattress,pillow,blanket,rails,deck,strap,tab,clip,control,cuffTube,fingerWire,ecgRack,warning,board,pen,curtain,oxygenOutlet,gasPlug,gasHose,bvmDock});
   }
-  const gear={};
-  for(const [id,p] of Object.entries(ICU_GEAR)){
-    const group=new THREE.Group();group.name='ICU '+id;root.add(group);group.position.set(p.x,0,p.z);
-    if(p.bag){
-      const bag=sphere(group,0,.94,0,1,m.blue);bag.scale.set(.14,.12,.26);
-      const ventilationMask=sphere(group,0,.90,.26,1,m.mask);ventilationMask.scale.set(.128,.115,.06);
-      const parts=Array.from({length:4},()=>cylinder(group,0,0,0,.016,1,m.tube));
-      connectIcuCable(parts,v(0,.94,.17),v(0,.90,.23),.014);
-      gear[id]={group,bag};
-      continue;
+  const {gear,supplies}=buildIcuSupplies({root,m,box,cylinder,sphere,mount,mat,label});
+  return {root,beds,gear,supplies,m,box,cylinder,sphere,label,lights};
+}
+
+function buildIcuSupplies({root,m,box,cylinder,sphere,mount,mat,label}){
+  const gear={},supplies={};
+  const blue=mat('#216aaf',.52),glass=mat('#cee1e9',.30),amber=mat('#a37652',.44);
+  const attach=(parent,x=0,y=0,z=0)=>{
+    const group=new THREE.Group();group.position.set(x,y,z);parent.add(group);return group;
+  };
+  const bar=(parent,a,b,r,material)=>{
+    const delta=b.clone().sub(a),p=a.clone().lerp(b,.5),mesh=cylinder(parent,p.x,p.y,p.z,r,delta.length(),material);
+    mesh.quaternion.setFromUnitVectors(v(0,1,0),delta.normalize());
+    return mesh;
+  };
+  const tubing=(parent,points,r,material)=>mount(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),13,r,6,false),material,parent,0,0,0);
+  function stashSyringe(parent,x,z,size){
+    const needle=size===5?.092:.127,length=size===5?.126:.162;
+    const group=attach(parent,x,.034,z);
+    cylinder(group,0,0,0,.017,length,glass).rotation.x=Math.PI/2;
+    cylinder(group,0,0,-length*.63,.009,.052,m.white).rotation.x=Math.PI/2;
+    box(group,0,0,-length*.83,.043,.011,.012,m.white);
+    cylinder(group,0,0,length*.5+needle/2,.006,needle,m.chrome).rotation.x=Math.PI/2;
+    cylinder(group,0,0,length*.55,.011,.033,blue).rotation.x=Math.PI/2;
+    for(const k of [-2,-1,0,1,2])box(group,0,.016,k*.017,.015,.003,.003,m.dark);
+    group.name=`ICU ${size} mL display syringe`;
+    return group;
+  }
+  const vialLabels=new Map();
+  const medicationNames=[...new Set(Object.values(ICU_MEDICATION_PROPS))];
+  function medicine(parent,wide=false){
+    const syringes={5:stashSyringe(parent,wide?-.46:-.17,-.02,5),10:stashSyringe(parent,wide?-.25:-.066,.014,10)};
+    box(parent,wide?-.12:-.033,.015,-.015,.01,.043,.43,m.trim);
+    for(const [i,name] of medicationNames.entries()){
+      const x=wide?.10+.18*i:.011+.071*i;
+      cylinder(parent,x,.048,-.05,.025,.080,i%2?glass:amber);
+      cylinder(parent,x,.092,-.05,.019,.018,i%2?blue:m.chrome);
+      cylinder(parent,x,.045,.093,.015,.073,amber);
+      cylinder(parent,x,.091,.093,.009,.034,glass);
+      const original=vialLabels.get(name);
+      const tag=original?mount(original.geometry,original.material,parent,x,.019,.176):
+        label(parent,name,x,.019,.176,.066,.026);
+      tag.rotation.x=-Math.PI/2;
+      tag.name=`ICU medication prop: ${name}`;
+      if(!original)vialLabels.set(name,tag);
     }
-    const {width,depth:cartDepth}=p;
-    box(group,0,.18,0,width,.12,cartDepth,m.chrome);
-    box(group,0,.57,0,width*.92,.65,cartDepth*.95,id==='emergency'?m.blue:m.white);
-    for(let i=0;i<3;i++){
-      box(group,0,.35+i*.18,.24,width*.87,.14,.035,m.trim);
-      box(group,0,.37+i*.18,.266,.17,.022,.036,m.chrome);
+    return syringes;
+  }
+  function airway(parent){
+    const tube=attach(parent,.145,.038,-.028);
+    tubing(tube,[v(-.09,0,-.11),v(-.025,0,0),v(.043,0,.088),v(.12,0,.10)],.011,glass);
+    tubing(tube,[v(-.12,0,-.08),v(-.085,0,.034),v(-.009,0,.118)],.007,m.tube);
+    const scope=attach(parent,.14,.047,-.06);
+    cylinder(scope,0,0,-.067,.021,.10,m.chrome).rotation.x=Math.PI/2;
+    tubing(scope,[v(0,0,-.113),v(.058,0,-.10),v(.092,0,-.059),v(.13,0,.018)],.012,m.chrome);
+    sphere(scope,.128,0,.014,.012,m.white);
+  }
+  const bagGeometry=new THREE.SphereGeometry(1,20,12);
+  bagGeometry.scale(.132,.103,.195);
+  const positions=bagGeometry.attributes.position,pinched=positions.array.slice();
+  for(let i=0;i<positions.count;i++){
+    const pinch=Math.max(0,1-(positions.getZ(i)/.195)**2);
+    pinched[i*3]*=1-.51*pinch;pinched[i*3+1]*=1-.37*pinch;
+  }
+  bagGeometry.morphAttributes.position=[new THREE.Float32BufferAttribute(pinched,3)];
+  for(const id of ICU_BAG_IDS){
+    const group=attach(root),bag=mount(bagGeometry,blue,group,0,.018,-.255);
+    const mask=sphere(group,0,0,0,1,m.mask);mask.scale.set(.115,.092,.047);
+    const valve=cylinder(group,0,.014,-.086,.037,.11,m.chrome);valve.rotation.x=Math.PI/2;
+    cylinder(group,0,.018,-.419,.031,.065,m.tube).rotation.x=Math.PI/2;
+    group.name='ICU Ambu bag '+id;group.visible=false;
+    gear[id]={group,bag};
+  }
+  for(const id of ICU_CART_IDS){
+    const spec=ICU_SUPPLIES[id],{width:w,depth:d}=spec,group=attach(root,spec.x,0,spec.z);
+    group.rotation.y=spec.rotation;group.name='ICU emergency crash cart';
+    box(group,0,.15,0,w,.075,d,m.chrome);
+    box(group,0,.604,-d/2,w,.90,.04,m.white);
+    for(const x of [-w/2,w/2]){
+      box(group,x,.60,0,.042,.89,d,m.white);
+      box(group,x,.56,d/2-.012,.034,.78,.043,m.chrome);
     }
-    box(group,0,.91,0,width,.062,cartDepth,m.chrome);
-    if(id==='defib'){
-      box(group,0,1.10,.02,.53,.34,.37,m.white);
-      box(group,0,1.12,.212,.41,.22,.016,m.dark);
-    }else if(id==='compressor'){
-      for(const x of [-.20,.20])cylinder(group,x,1.1,0,.048,.42,m.chrome);
-      box(group,0,1.31,0,.5,.15,.33,m.navy);
-      cylinder(group,0,1.16,0,.10,.20,m.white);
-    }
+    box(group,0,1.03,0,w+.034,.067,d+.037,m.white);
+    for(const x of [-w/2,w/2])box(group,x,1.074,0,.028,.036,d,m.chrome);
+    for(const x of [-.23,.23])bar(group,v(x,1.00,-.306),v(x,1.10,-ICU_HANDLE_BACK),.026,m.chrome);
+    bar(group,v(-.26,1.10,-ICU_HANDLE_BACK),v(.26,1.10,-ICU_HANDLE_BACK),.030,m.rubber);
+    for(const x of [-.18,.18])box(group,x,1.183,-.145,.045,.268,.07,m.chrome);
+    box(group,0,1.325,-.13,.53,.043,.37,m.chrome,'ICU defibrillator shelf');
+    box(group,0,1.48,-.13,.47,.27,.32,m.white,'ICU mounted defibrillator');
+    const canvas=document.createElement('canvas');canvas.width=256;canvas.height=132;
+    const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+    const display=mount(new THREE.PlaneGeometry(.29,.138),new THREE.MeshBasicMaterial({map,toneMapped:false}),group,-.05,1.52,.034);
+    const power=box(group,.145,1.55,.04,.056,.036,.02,m.dark);
+    const selector=cylinder(group,.148,1.46,.053,.032,.025,m.rubber);selector.rotation.x=Math.PI/2;
+    const docks=[-.24,.24].map(x=>v(x,1.365,.102));
+    const paddles=docks.map(p=>{
+      const holder=attach(group,p.x,p.y,p.z);
+      box(holder,0,.016,0,.12,.036,.11,m.chrome);
+      box(holder,0,.054,0,.10,.042,.072,m.rubber);
+      return holder;
+    });
     const wheels=[];
     for(const x of [-1,1])for(const z of [-1,1]){
-      const wheel=cylinder(group,x*(width/2-.065),.074,z*(cartDepth/2-.065),.074,.052,m.rubber);
-      wheel.rotation.z=Math.PI/2;wheels.push(wheel);
+      const caster=attach(group,x*(w/2-.068),.075,z*(d/2-.087));
+      const axle=attach(caster);cylinder(axle,0,0,0,.065,.048,m.rubber).rotation.z=Math.PI/2;
+      cylinder(axle,0,0,0,.036,.052,m.chrome).rotation.z=Math.PI/2;
+      wheels.push({caster,axle});
     }
-    gear[id]={group,wheels};
+    const drawers=[];
+    for(const [index,y] of [.92,.747,.574,.335].entries()){
+      const drawer=attach(group,0,y,0),inside=attach(drawer,0,index===3?-.08:-.048,-.04);
+      const height=index===3?.273:.147;
+      box(drawer,0,-.035,.316,w-.06,height,.045,blue).userData.icuSupply={id,index};
+      box(drawer,0,-.027,.350,.157,.039,.045,m.chrome).userData.icuSupply={id,index};
+      box(drawer,0,-height/2,0,w-.08,.027,.57,m.panel);
+      box(inside,0,0,-.265,w-.095,.09,.026,m.panel);
+      const syringes=index===3?null:medicine(inside);
+      if(index===3)airway(inside);
+      inside.visible=false;
+      drawers.push({drawer,inside,syringes,slot:v(-.13,.067,.12)});
+    }
+    supplies[id]={group,drawers,wheels,display,power,selector,docks,paddles};
   }
-  return {root,beds,gear,m,box,cylinder,sphere,label,tvTexture,lights};
+  const spec=ICU_SUPPLIES.backup,group=attach(root,spec.x,0,spec.z);
+  group.rotation.y=spec.rotation;group.name='ICU backup equipment cabinet';
+  for(const x of [-.86,.86])box(group,x,.90,0,.064,1.8,.80,m.white);
+  box(group,0,.9,-.391,1.72,1.8,.042,m.white);
+  for(const y of [.12,.91,1.82])box(group,0,y,0,1.8,.075,.815,m.panel);
+  const drawers=[];
+  for(const [index,y] of [1.36,.54].entries()){
+    const drawer=attach(group,0,y,0),inside=attach(drawer,0,-.34,-.035);
+    box(drawer,0,0,.414,1.71,.77,.041,index?m.panel:m.trim).userData.icuSupply={id:'backup',index};
+    box(drawer,0,0,.459,.27,.046,.048,m.chrome).userData.icuSupply={id:'backup',index};
+    box(inside,0,-.025,-.045,1.66,.056,.72,m.white);
+    for(const x of [-.817,.817])box(inside,x,.085,-.045,.035,.18,.72,m.panel);
+    const syringes=index?null:medicine(inside,true);
+    if(index)airway(inside);
+    inside.visible=false;
+    drawers.push({drawer,inside,syringes,slot:v(-.54,.13,.12),handle:v(0,0,.459)});
+  }
+  supplies.backup={group,drawers};
+  return {gear,supplies};
 }
 
 const axis=v(0,1,0);

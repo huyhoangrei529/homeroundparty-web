@@ -20,7 +20,7 @@ export function prepDevice(b,model,points,clip){
   if(clip.id==='sensor')return {mesh:model.finger,park:v(b.monitor.x+.16,1.77,b.monitor.z),
     target:points.finger,rotation:points.fingerRotation};
   if(clip.id==='monitor')return {park:model.control.position.clone().add(v(0,-.08,-b.side*.16)),
-    target:model.control.position.clone().add(v(0,0,-b.side*.02))};
+    target:model.control.position.clone().add(v(0,0,-b.side*.0125))};
   const i=clip.electrode;
   return {mesh:model.electrodes[i],park:model.ecgRack[i].clone(),
     target:points.electrodes[i],rotation:points.torsoRotation};

@@ -1,8 +1,11 @@
 import * as THREE from '/vendor/three.module.js';
 import {mergeGeometries} from '/vendor-addons/utils/BufferGeometryUtils.js';
 import {makeTowerScreenCabinet} from './tower-screen.js?v=3';
-import {TowerFaceVideo} from './tower-video.js?v=20261127-03';
-import {OUTDOOR_BAR_STOOL_TOP,OUTDOOR_BAR_STOOL_RADIUS,OUTDOOR_BAR_AWNING_Y,seatInteractionDistance,DIRECTION_KEYS,movementInput} from './shared.js?v=20261127-04';
+import {makePlazaSkyline} from './plaza-skyline.js?v=20261204-01';
+import {drawPlazaTicketBoard,TICKET_BOARD_WIDTH,TICKET_BOARD_HEIGHT,TICKET_BOARD_WORLD_WIDTH,TICKET_BOARD_WORLD_HEIGHT} from './plaza-ticket.js?v=20261204-02';
+import {PLAZA_TICKET_Z,PLAZA_TICKET_HALF_WIDTH} from './shared.js?v=20261204-03';
+import {TowerFaceVideo} from './tower-video.js?v=20261203-03';
+import {OUTDOOR_BAR_STOOL_TOP,OUTDOOR_BAR_STOOL_RADIUS,OUTDOOR_BAR_AWNING_Y,seatInteractionDistance,DIRECTION_KEYS,movementInput} from './shared.js?v=20261204-03';
 import { CSS3DObject, CSS3DRenderer } from '/vendor-addons/renderers/CSS3DRenderer.js';
 import {SVGLoader} from '/vendor-addons/loaders/SVGLoader.js';
 import {ACTION_DURATIONS,UPPER_ARM,FOREARM,sampleAvatarAction,resetArmJoints,applyAvatarAction,solveTwoBone,isSeatedGesture,entersSeatActionSpace} from './avatar-actions.js?v=20261130-01';
@@ -21,7 +24,7 @@ import {IcuView} from './t1-icu-view.js';
 import {ICU_ROOM,ICU_BOUNDS,ICU_ENTRY_X,ICU_ENTRY_Z,ICU_PASSAGE,inIcu} from './t1-icu-layout.js';
 import {T1_DOORS,T1_INNER_WALL,T1_OUTER_WALL,T1_WALL_BAYS,T1_WALL_THICKNESS,initialT1DoorStates,
   t1DoorPose,t1DoorInRange,t1DoorsBlock,t1DoorActor} from './t1-doors.js';
-import {cinemaFloorHeight,cinemaTreadStart,seatPosition,rowJUnitId,rowJSeatIds,seatApproachPosition,seatSittingPosition,indoorAisleCenters,outdoorAisleCenters,roomSpawnPosition,SEAT_IDS,GATHERING_BOUNDS,GATHERING_STAGE,GATHERING_PEDESTAL,GATHERING_SEAT_IDS,GATHERING_TABLE_X,GATHERING_TABLE_HALF_WIDTH,GATHERING_TABLE_HALF_DEPTH,gatheringBlocked,gatheringFloorHeight,CINEMA_SCREEN_Z,CINEMA_SCREEN_WIDTH,CINEMA_SCREEN_HEIGHT,CINEMA_SCREEN_BOTTOM,CINEMA_STAGE_TOP,CINEMA_STAGE_BACK_OFFSET,CINEMA_STAGE_FRONT_Z,SEAT_FOOTREST_DEPTH,INDOOR_SEAT_FRONT_OFFSET,OUTDOOR_SEAT_FRONT_OFFSET,INDOOR_WALL_INNER_X,INDOOR_ROOM_WALL_X,INDOOR_SEAT_WIDTH,INDOOR_ROW_J_UNIT_WIDTH,INDOOR_ROW_J_REAR_OFFSET,INDOOR_REAR_WALL_Z,OUTDOOR_SCREEN_Z,OUTDOOR_WALK_ROCKS,outdoorRockRim,outdoorGroundHeight,isOutdoorRockBlocked,isOutdoorRailBlocked,OUTDOOR_FLOOR_WIDTH,OUTDOOR_FLOOR_HALF_WIDTH,OUTDOOR_SEATING_ROW_WIDTH,OUTDOOR_SCREEN_TO_STAGE_CLEARANCE,OUTDOOR_STAGE_TOP,OUTDOOR_STAGE_BACK_Z,OUTDOOR_STAGE_FRONT_Z,OUTDOOR_DECK_START,OUTDOOR_DECK_END,OUTDOOR_REAR_AISLE_WIDTH,OUTDOOR_REAR_AISLE_START_Z,OUTDOOR_REAR_RAIL_Z,OUTDOOR_BAR_STOOL_IDS,OUTDOOR_BAR_CLEARANCE,OUTDOOR_BAR_GATE_HALF_WIDTH,OUTDOOR_WORLD_MIN_X,OUTDOOR_BAR_CENTER_X,OUTDOOR_BAR_COUNTER_CENTER_X,OUTDOOR_BAR_MENU_CENTER_X,OUTDOOR_BAR_MENU_CENTER_Z,OUTDOOR_BAR_FOOTPRINT_X,OUTDOOR_BAR_CENTER_Z,OUTDOOR_BAR_DEPTH_X,OUTDOOR_BAR_LENGTH_Z,OUTDOOR_ROW_J_Z,OUTDOOR_SEAT_WIDTH,OUTDOOR_ROW_J_SEAT_WIDTH,OUTDOOR_ROW_J_UNIT_WIDTH,OUTDOOR_SEAT_EDGE_X,OUTDOOR_ROW_J_EDGE_X,OUTDOOR_ROW_J_OUTER_SEAT_X,OUTDOOR_ROW_SEAT_PITCH,OUTDOOR_SECTION_AISLE_WIDTH,OUTDOOR_SIDE_AISLE_WIDTH,PLAZA_CHARACTER_HEIGHT,walkVector,viewRelativeHeading,shortestAngleDelta,findWalkPath,unpackDepthRGBA,screenFragmentVisible,PLAZA_GRID_UNIT,PLAZA_INTERACTIVE_HALF,PLAZA_FRONT_BOUNDARY,PLAZA_SIDE_WALL_REAR_Z,PLAZA_SIDE_WALL_FRONT_Z,PLAZA_BENCH_WIDTH,PLAZA_BENCH_DEPTH,PLAZA_BENCH_SEAT_Y,plazaBenchPosition,plazaBenchLocation,plazaPlanterLocation,plazaFurnitureBlocked,PLAZA_FRAME_Z,PLAZA_LAMP_X,PLAZA_LAMP_Z,PLAZA_BENCH_COUNT_PER_SIDE,PLAZA_BUILDING_WIDTH,PLAZA_BUILDING_INNER_X,PLAZA_BUILDING_CENTER_X,PLAZA_REAR_WALL_HEIGHT,PLAZA_SCREEN_CLEARANCE,PLAZA_STREET_LAMP_HEIGHT,PLAZA_TOWER_SCREEN_WIDTH,PLAZA_TOWER_SCREEN_HEIGHT,PLAZA_SIGN_CENTER_X,PLAZA_SIGN_WIDTH,PLAZA_REAR_WALL_Z,PLAZA_REAR_WALK_LIMIT,PLAZA_SKYLINE_FRONT_Z,PLAZA_SKYLINE_REAR_Z,PLAZA_REAR_WALL_SIGN_TEXT} from './shared.js?v=20261127-04';
+import {cinemaFloorHeight,cinemaTreadStart,seatPosition,rowJUnitId,rowJSeatIds,seatApproachPosition,seatSittingPosition,indoorAisleCenters,outdoorAisleCenters,roomSpawnPosition,SEAT_IDS,GATHERING_BOUNDS,GATHERING_STAGE,GATHERING_PEDESTAL,GATHERING_SEAT_IDS,GATHERING_TABLE_X,GATHERING_TABLE_HALF_WIDTH,GATHERING_TABLE_HALF_DEPTH,gatheringBlocked,gatheringFloorHeight,CINEMA_SCREEN_Z,CINEMA_SCREEN_WIDTH,CINEMA_SCREEN_HEIGHT,CINEMA_SCREEN_BOTTOM,CINEMA_STAGE_TOP,CINEMA_STAGE_BACK_OFFSET,CINEMA_STAGE_FRONT_Z,SEAT_FOOTREST_DEPTH,INDOOR_SEAT_FRONT_OFFSET,OUTDOOR_SEAT_FRONT_OFFSET,INDOOR_WALL_INNER_X,INDOOR_ROOM_WALL_X,INDOOR_SEAT_WIDTH,INDOOR_ROW_J_UNIT_WIDTH,INDOOR_ROW_J_REAR_OFFSET,INDOOR_REAR_WALL_Z,OUTDOOR_SCREEN_Z,OUTDOOR_WALK_ROCKS,outdoorRockRim,outdoorGroundHeight,isOutdoorRockBlocked,isOutdoorRailBlocked,OUTDOOR_FLOOR_WIDTH,OUTDOOR_FLOOR_HALF_WIDTH,OUTDOOR_SEATING_ROW_WIDTH,OUTDOOR_SCREEN_TO_STAGE_CLEARANCE,OUTDOOR_STAGE_TOP,OUTDOOR_STAGE_BACK_Z,OUTDOOR_STAGE_FRONT_Z,OUTDOOR_DECK_START,OUTDOOR_DECK_END,OUTDOOR_REAR_AISLE_WIDTH,OUTDOOR_REAR_AISLE_START_Z,OUTDOOR_REAR_RAIL_Z,OUTDOOR_BAR_STOOL_IDS,OUTDOOR_BAR_CLEARANCE,OUTDOOR_BAR_GATE_HALF_WIDTH,OUTDOOR_WORLD_MIN_X,OUTDOOR_BAR_CENTER_X,OUTDOOR_BAR_COUNTER_CENTER_X,OUTDOOR_BAR_MENU_CENTER_X,OUTDOOR_BAR_MENU_CENTER_Z,OUTDOOR_BAR_FOOTPRINT_X,OUTDOOR_BAR_CENTER_Z,OUTDOOR_BAR_DEPTH_X,OUTDOOR_BAR_LENGTH_Z,OUTDOOR_ROW_J_Z,OUTDOOR_SEAT_WIDTH,OUTDOOR_ROW_J_SEAT_WIDTH,OUTDOOR_ROW_J_UNIT_WIDTH,OUTDOOR_SEAT_EDGE_X,OUTDOOR_ROW_J_EDGE_X,OUTDOOR_ROW_J_OUTER_SEAT_X,OUTDOOR_ROW_SEAT_PITCH,OUTDOOR_SECTION_AISLE_WIDTH,OUTDOOR_SIDE_AISLE_WIDTH,PLAZA_CHARACTER_HEIGHT,walkVector,viewRelativeHeading,shortestAngleDelta,firstPersonMovement,footrestAmount,footrestBlocks,FOOTREST_TRAVEL,FOOTREST_DURATION,findWalkPath,unpackDepthRGBA,screenFragmentVisible,PLAZA_GRID_UNIT,PLAZA_INTERACTIVE_HALF,PLAZA_FRONT_BOUNDARY,PLAZA_SIDE_WALL_REAR_Z,PLAZA_SIDE_WALL_FRONT_Z,PLAZA_BENCH_WIDTH,PLAZA_BENCH_DEPTH,PLAZA_BENCH_SEAT_Y,plazaBenchPosition,plazaBenchLocation,plazaPlanterLocation,plazaFurnitureBlocked,PLAZA_LAMP_X,PLAZA_LAMP_Z,PLAZA_BENCH_COUNT_PER_SIDE,PLAZA_BUILDING_WIDTH,PLAZA_BUILDING_INNER_X,PLAZA_BUILDING_CENTER_X,PLAZA_REAR_WALL_HEIGHT,PLAZA_SCREEN_CLEARANCE,PLAZA_STREET_LAMP_HEIGHT,PLAZA_TOWER_SCREEN_WIDTH,PLAZA_TOWER_SCREEN_HEIGHT,PLAZA_SIGN_CENTER_X,PLAZA_SIGN_WIDTH,PLAZA_REAR_WALL_Z,PLAZA_REAR_WALK_LIMIT,PLAZA_REAR_WALL_SIGN_TEXT} from './shared.js?v=20261204-03';
 
 function roundedBoxGeometry(width,height,depth,radius=.07,segments=6){
   const geometry=new THREE.BoxGeometry(width,height,depth,segments,segments,segments),p=geometry.attributes.position,half=[width/2,height/2,depth/2],core=half.map(v=>Math.max(0,v-radius));
@@ -173,8 +176,9 @@ function trouserUpperLegGeometry(){
   sharedTrouserUpperLegGeometry=roundedBoxGeometry(.25,THIGH_LENGTH+.02,.27,.045,3);return sharedTrouserUpperLegGeometry;
 }
 const THIRD_PERSON_DISTANCE = 9;
+const MIN_ORBIT_DISTANCE = 5;
 const PLAZA_MAX_CAMERA_DISTANCE = 32;
-const TOWER_VIDEO_ID='tF8nTlXTsRQ',TOWER_START_SECONDS=Object.freeze({north:2520,east:7620,west:16200,south:18540});
+const TOWER_START_SECONDS=Object.freeze({north:2520,east:7620,west:16200,south:18540});
 function faceGeometry(shape){
   const geometry=shape==='square'?roundedBoxGeometry(.58,HEAD_HALF_HEIGHT*2,.5,.07,5):new THREE.SphereGeometry(1,24,18);
   if(shape!=='square')geometry.scale(shape==='oval'?.27:.29,shape==='oval'?.36:.30,.255);
@@ -457,12 +461,26 @@ export class World3D {
     this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));this.renderer.setSize(innerWidth,innerHeight);this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.outputColorSpace=THREE.SRGBColorSpace;container.appendChild(this.renderer.domElement);this.cssRenderer=new CSS3DRenderer();this.cssRenderer.domElement.className='three-css3d-renderer';this.cssRenderer.setSize(innerWidth,innerHeight);Object.assign(this.cssRenderer.domElement.style,{position:'absolute',inset:'0',overflow:'hidden',pointerEvents:'none'});container.appendChild(this.cssRenderer.domElement);this.cssScene=new THREE.Scene();this.cinemaSurface=document.getElementById('cinemaVideoSurface');this.cinemaSurfaceObject=null;this.occlusionDepthMaterial=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide});this.occlusionDepthTarget=null;this.occlusionBufferSize=new THREE.Vector2();this.occlusionReadback=new Uint8Array(0);this.occlusionMaskSize={width:160,height:90};this.occlusionUpdateAt=0;
     this.scene=new THREE.Scene();this.scene.background=new THREE.Color('#102943');this.scene.fog=new THREE.Fog('#102943',35,100);
     this.camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,.1,180);this.camera.position.set(0,5,12);this.wideFov=90;
-    this.clock=new THREE.Clock();this.keys={};this.keyOrder={};this.keyHeading={};this.towerApiLoader=null;this.towerPlayers=new Map();this.towerPlayerGeneration=0;this.sTurnRequested=false;this.turnAround=null;this.pointer={down:false,x:0,y:0,yaw:0,pitch:.2};this.cameraDistance=9;this.cameraDistanceLimit=9;this.cameraMode='third';this.cameraOrbitEnabled=true;this.cameraTargetBias=new THREE.Vector3();this.cameraDistanceTarget=9;this.local=null;this.remote=new Map();this.seats=[];this.mode='plaza';this.ticket=null;this.localSeat=null;this.localBench=null;this.benches=[];this.preview=null;this.cameraObstacles=[];this.cameraProxyGeometry=new THREE.BoxGeometry(.82,1.55,.98);this.cameraProxyMaterial=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:THREE.DoubleSide});this.solidColliders=[];this.cameraRay=new THREE.Raycaster();this.cameraCheckAt=0;this.seatPath=null;
+    this.clock=new THREE.Clock();this.keys={};this.keyOrder={};this.keyHeading={};this.towerApiLoader=null;this.sTurnRequested=false;this.turnAround=null;this.pointer={down:false,x:0,y:0,yaw:0,pitch:.2};this.cameraDistance=9;this.cameraDistanceLimit=9;this.cameraMode='third';this.cameraOrbitEnabled=true;this.cameraTargetBias=new THREE.Vector3();this.cameraDistanceTarget=9;this.local=null;this.remote=new Map();this.seats=[];this.mode='plaza';this.ticket=null;this.localSeat=null;this.localBench=null;this.benches=[];this.preview=null;this.cameraObstacles=[];this.cameraProxyGeometry=new THREE.BoxGeometry(.82,1.55,.98);this.cameraProxyMaterial=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:THREE.DoubleSide});this.solidColliders=[];this.cameraRay=new THREE.Raycaster();this.cameraCheckAt=0;this.seatPath=null;
     this.eventChairs=new Map();
     this.renderer.localClippingEnabled=true;
     this.makeLights();this.makePlaza();this.animate=this.animate.bind(this);this.lastMove=0;this.frame=requestAnimationFrame(this.animate);
     this.renderer.domElement.tabIndex=0;this.renderer.domElement.setAttribute('aria-label','Cinema 3D');this.renderer.domElement.style.outline='none';
-    addEventListener('resize',()=>this.resize());const movementKeys=new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight','Space']);addEventListener('keydown',e=>{if(!movementKeys.has(e.code))return;const target=e.target,editable=target?.matches?.('input,textarea,select,[contenteditable="true"]')&&target.getClientRects?.().length;if(editable)return;if(e.code==='Space'&&target?.closest?.('button,a,[role="button"]'))return;e.preventDefault();if(e.code==='Space'&&!e.repeat&&this.local&&!this.seatAction&&!this.local.userData.wheelchairId&&this.local.userData.action?.kind!=='jumpControl'){this.seatPath=null;this.onJump?.();}if(!e.repeat&&DIRECTION_KEYS.includes(e.code)){this.keyOrder[e.code]=performance.now();this.keyHeading[e.code]=this.movementHeadingForKey(e.code);}this.keys[e.code]=true;},true);addEventListener('keyup',e=>{this.keys[e.code]=false;delete this.keyOrder[e.code];delete this.keyHeading[e.code];},true);addEventListener('blur',()=>this.resetControls());document.addEventListener('visibilitychange',()=>{if(document.hidden)this.resetControls();});
+    addEventListener('resize',()=>this.resize());
+    const movementKeys=new Set([...DIRECTION_KEYS,'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight','Space']);
+    addEventListener('keydown',e=>{
+      if(!movementKeys.has(e.code)||e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
+      if(e.code==='Space'&&e.target?.closest?.('button,a,[role="button"]'))return;
+      e.preventDefault();
+      if(e.code==='Space'&&!e.repeat)this.requestJump();
+      if(!e.repeat&&DIRECTION_KEYS.includes(e.code)){
+        this.keyOrder[e.code]=performance.now();this.keyHeading[e.code]=this.movementHeadingForKey(e.code);
+      }
+      this.keys[e.code]=true;
+    },true);
+    addEventListener('keyup',e=>{this.keys[e.code]=false;delete this.keyOrder[e.code];delete this.keyHeading[e.code];},true);
+    addEventListener('blur',()=>this.resetControls());
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)this.resetControls();});
     // In cinema iframe mode the canvas lets pointer events through to the
     // player. The uncovered part of the room hits the scene container instead.
     const onSceneInput = (type, handle, options) => {
@@ -471,13 +489,92 @@ export class World3D {
             (event.target === container && container.classList.contains('cinema-iframe-mode'))) handle(event);
       }, options);
     };
-    onSceneInput('pointerdown',e=>{if(e.button!==0||!this.cameraOrbitEnabled||this.spotlightPick)return;this.focusControls();this.pointer.down=true;this.pointer.x=e.clientX;this.pointer.y=e.clientY;e.target.setPointerCapture(e.pointerId)});
-    onSceneInput('pointerup',()=>this.pointer.down=false);
-    onSceneInput('pointermove',e=>{if(!this.pointer.down)return;const yawDelta=(e.clientX-this.pointer.x)*.005;this.pointer.yaw-=yawDelta;if(this.cameraMode==='first'){this.seatLookPending=false;const center=this.seatLookYaw??0;this.pointer.yaw=THREE.MathUtils.clamp(this.pointer.yaw,center-1.95,center+1.95);}const gathering=this.mode==='gathering', first=this.cameraMode==='first';
-    const minPitch=first?(gathering?-1.18:-.48):(gathering?-1.50:.06);
-    const maxPitch=first?(gathering?1.42:.76):(gathering?1.32:.72);this.pointer.pitch=Math.max(minPitch,Math.min(maxPitch,this.pointer.pitch+(e.clientY-this.pointer.y)*.003));this.pointer.x=e.clientX;this.pointer.y=e.clientY;});
-    onSceneInput('wheel',e=>{if(this.cameraMode==='first')return;e.preventDefault();if(this.cameraMode==='wide'){this.wideFov=THREE.MathUtils.clamp((this.wideFov||90)+Math.sign(e.deltaY)*1.5,28,110);this.applyWideCameraFov();return;}const min=this.mode==='gathering'?1.5:5,max=this.mode==='plaza'?PLAZA_MAX_CAMERA_DISTANCE:this.mode==='gathering'?GATHERING_MAX_CAMERA_DISTANCE:17;this.cameraDistanceTarget=THREE.MathUtils.clamp((this.cameraDistanceTarget||this.cameraDistance)+Math.sign(e.deltaY)*.8,min,max);},{passive:false});
-    onSceneInput('click',e=>this.pick(e));
+    onSceneInput('pointerdown',e=>{
+      if(e.pointerType==='touch'){
+        this.ignoreTouchClickUntil=performance.now()+750;
+        if(e.dismissedGameplayPanel||this.touchCamera||!this.touchInputAllowed?.())return;
+        this.touchCamera={id:e.pointerId,target:e.target,x:e.clientX,y:e.clientY,
+          dragging:false,shared:Boolean(this.touchKeys),orbit:this.cameraOrbitEnabled&&!this.spotlightPick};
+        e.target.setPointerCapture(e.pointerId);
+        return;
+      }
+      this.ignoreTouchClickUntil=0;
+      if(e.button!==0||!this.cameraOrbitEnabled||this.spotlightPick)return;
+      this.focusControls();
+      Object.assign(this.pointer,{down:true,id:e.pointerId,x:e.clientX,y:e.clientY});
+      e.target.setPointerCapture(e.pointerId);
+    });
+    onSceneInput('pointermove',e=>{
+      if(e.pointerType==='touch'){
+        const touch=this.touchCamera;
+        if(touch?.id!==e.pointerId)return;
+        const dx=e.clientX-touch.x,dy=e.clientY-touch.y;
+        if(!touch.dragging&&Math.hypot(dx,dy)<6)return;
+        touch.dragging=true;
+        if(touch.orbit&&this.cameraOrbitEnabled)this.rotateCamera(dx,dy);
+        touch.x=e.clientX;touch.y=e.clientY;
+      }else if(this.pointer.down&&this.pointer.id===e.pointerId){
+        this.rotateCamera(e.clientX-this.pointer.x,e.clientY-this.pointer.y);
+        this.pointer.x=e.clientX;this.pointer.y=e.clientY;
+      }
+    });
+    const finishPointer=(e,tap)=>{
+      if(e.pointerType!=='touch'){
+        if(this.pointer.id===e.pointerId)this.pointer.down=false;
+        return;
+      }
+      const gesture=this.touchCamera;
+      if(gesture?.id!==e.pointerId)return;
+      this.touchCamera=null;
+      this.ignoreTouchClickUntil=performance.now()+750;
+      if(tap&&!gesture.dragging&&!gesture.shared&&this.touchInputAllowed?.()&&!this.pick(e))this.startPlazaTouchZoom();
+    };
+    onSceneInput('pointerup',e=>finishPointer(e,true));
+    onSceneInput('pointercancel',e=>finishPointer(e,false));
+    onSceneInput('lostpointercapture',e=>finishPointer(e,false));
+    onSceneInput('wheel',e=>{if(this.cameraMode==='first')return;e.preventDefault();this.zoom(-Math.sign(e.deltaY));},{passive:false});
+    onSceneInput('click',e=>{
+      if(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||performance.now()<(this.ignoreTouchClickUntil??0))return;
+      this.pick(e);
+    });
+  }
+  rotateCamera(dx,dy){
+    this.pointer.yaw-=dx*.005;
+    const first=this.cameraMode==='first',gathering=this.mode==='gathering';
+    if(first){
+      this.seatLookPending=false;
+      const center=this.seatLookYaw??0;
+      this.pointer.yaw=THREE.MathUtils.clamp(this.pointer.yaw,center-1.95,center+1.95);
+    }
+    const min=first?(gathering?-1.18:-.48):(gathering?-1.50:.06);
+    const max=first?(gathering?1.42:.76):(gathering?1.32:.72);
+    this.pointer.pitch=THREE.MathUtils.clamp(this.pointer.pitch+dy*.003,min,max);
+  }
+  requestJump(){
+    if(!this.local||this.seatAction||this.local.userData.wheelchairId||this.local.userData.action?.kind==='jumpControl')return;
+    this.seatPath=null;
+    this.onJump?.();
+  }
+  setTouchKeys(keys){
+    this.touchKeys=keys;
+    if(keys&&this.touchCamera)this.touchCamera.shared=true;
+  }
+  cancelTouchCamera(){
+    const touch=this.touchCamera;
+    this.touchCamera=null;
+    if(touch?.target.hasPointerCapture(touch.id))touch.target.releasePointerCapture(touch.id);
+  }
+  startPlazaTouchZoom(){
+    if(this.mode!=='plaza'||!this.local||this.plazaTouchZoomDone||!['third','wide'].includes(this.cameraMode))return;
+    this.plazaTouchZoomDone=true;
+    if(this.cameraMode==='wide'){
+      this.plazaTouchLook=this.cameraPresetTarget?.clone();
+      this.cameraPresetTarget=null;
+      this.cameraMode=this.cameraPresetName='third';
+      this.cameraOrbitEnabled=true;
+    }
+    this.cameraDistanceTarget=MIN_ORBIT_DISTANCE;
+    this.onTouchCameraChanged?.();
   }
   setGraphicsQuality(mode){
     this.graphicsQuality=mode==='performance'?'performance':'high';
@@ -664,7 +761,7 @@ export class World3D {
     ctx.fillText(value, x, y);
   }
 
-  addSign(parent, text, x, y, z, width = 4, height = .8, fontScale = .325) {
+  addSign(parent, text, x, y, z, width = 4, height = .8, fontScale = .325, fontWeight = 800) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.min(2048, Math.round(width * 256));
     canvas.height = Math.round(canvas.width * height / width);
@@ -676,7 +773,7 @@ export class World3D {
     ctx.fillStyle = '#eaf8ff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    this.drawDisplayLine(ctx, text, canvas.width / 2, canvas.height * .55, canvas.height * fontScale, 800, canvas.width * .95);
+    this.drawDisplayLine(ctx, text, canvas.width / 2, canvas.height * .50, canvas.height * fontScale, fontWeight, canvas.width * .95);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height),
       new THREE.MeshBasicMaterial({map: this.displayTexture(canvas), side: THREE.DoubleSide}));
     mesh.position.set(x, y, z);
@@ -792,31 +889,26 @@ export class World3D {
     if (this.cinemaScreenMesh) this.paintScreen(this.cinemaScreenMesh, message, '', 700);
   }
   clearCinemaVideo(){this.icu?.setVideo(null);this.clearMeshVideo(this.cinemaScreenMesh);this.cinemaVideoTexture=null;this.cinemaVideoSource=null;}
-  clearTowerMedia() {
-    this.destroyTowerPlayers();
-    for (const face of this.towerScreens?.values() || []) {
-      face.feed?.dispose();
-      face.feed = null;
-    }
-    this.towerRenderMode = null;
+  clearTowerMedia(){
+    for(const feed of this.towerFeeds?.values()??[])feed.dispose();
+    this.towerFeeds=new Map();
+    for(const face of this.towerScreens?.values()??[])this.resetTowerFace(face);
+    this.towerRenderMode=null;
+    this.towerConfiguration=null;
+    this.towerClockOffset=0;
+    this.lastTowerSync=undefined;
     this.container.classList.remove('tower-iframe-mode');
   }
 
-  setTowerRenderMode(mode) {
-    this.towerRenderMode = mode;
-    const iframe = mode === 'youtube';
-    this.container.classList.toggle('tower-iframe-mode', iframe);
-    for (const face of this.towerScreens.values()) {
-      const material = face.displayMaterial;
-      // In iframe mode the actual front polygons write transparent black and
-      // depth. Opaque foreground geometry still wins the same GPU depth test.
-      material.blending = iframe ? THREE.NoBlending : THREE.NormalBlending;
-      material.opacity = iframe ? 0 : 1;
-      material.color.setHex(iframe ? 0x000000 : 0xffffff);
-      material.needsUpdate = true;
-      face.element.style.visibility = iframe ? 'visible' : 'hidden';
-    }
-    this.setCssActive(iframe);
+  resetTowerFace(face){
+    const player=face.player;
+    face.mediaKey=null;
+    face.player=null;
+    face.playerReady=false;
+    face.feed=null;
+    face.reportedDuration=null;
+    try{player?.destroy?.();}catch(error){console.warn('Could not destroy the tower player.',error);}
+    face.playerHost.replaceChildren();
   }
 
   setTowerAudio(source,volume,muted,activate=false){
@@ -827,93 +919,136 @@ export class World3D {
   applyTowerAudio(activate=false){
     const {source='off',volume=70,muted=true}=this.towerAudio||{};
     const selected=muted||volume<=0?null:this.towerScreens?.get(source);
-    for(const face of this.towerScreens?.values()||[]){
-      if(face===selected)continue;
-      if(face.feed)face.feed.video.muted=true;
-      if(face.playerReady)face.player.mute?.();
+    for(const feed of this.towerFeeds?.values()??[])feed.video.muted=feed!==selected?.feed||!feed.pictureReady;
+    for(const face of this.towerScreens?.values()??[]){
+      if(!face.playerReady)continue;
+      if(face!==selected)face.player.mute();
+      else {face.player.setVolume(volume);face.player.unMute();if(activate&&face.state.playing)face.player.playVideo();}
     }
-    if(!selected)return;
-    if(selected.feed){
-      const video=selected.feed.video;
-      video.volume=volume/100;
-      video.muted=false;
-      if(activate&&video.paused&&this.towerPlayback?.playing!==false)video.play().catch(()=>{});
-    }
-    if(selected.playerReady){
-      selected.player.setVolume?.(volume);
-      selected.player.unMute?.();
-      if(activate&&this.towerPlayback?.playing!==false)selected.player.playVideo?.();
+    if(selected?.feed){
+      selected.feed.video.volume=volume/100;
+      if(activate)selected.feed.sync();
     }
   }
 
   setTowerVideoQuality(mode){
     this.towerVideoQuality=mode;
-    for(const face of this.towerScreens?.values()||[])face.feed?.setQuality?.(mode);
+    for(const feed of this.towerFeeds?.values()??[])feed.setQuality(mode);
   }
 
-  setTowerNativeSource(media, ensureHls) {
-    this.clearTowerMedia();
-    this.setTowerRenderMode('native');
-    for (const face of this.towerScreens.values()) {
-      const status = message => {
-        this.paintScreen(face.mesh, message);
-        face.displayMaterial.map = face.mesh.userData.displayTexture;
-      };
-      status('ĐANG TẢI VIDEO');
-      face.feed = new TowerFaceVideo(face, status);
-      face.feed.setQuality(this.towerVideoQuality);
-      face.feed.load(media, ensureHls);
+  setTowerApiLoader(loader){this.towerApiLoader=loader;}
+  setTowerScreenStatus(face,message,visible=true){
+    face.statusOverlay.textContent=message;
+    face.statusOverlay.classList.toggle('hidden',!visible);
+  }
+
+  configureTower(configuration,ensureHls){
+    if(!configuration?.faces||!this.towerScreens?.size)return;
+    this.towerConfiguration=configuration;this.towerClockOffset=(configuration.serverTime??Date.now())-Date.now();
+    this.towerFeeds??=new Map();
+    for(const feed of this.towerFeeds.values())feed.faces.clear();
+    let hasIframe=false;
+    for(const face of this.towerScreens.values()){
+      const state=face.state=configuration.faces[face.side],media=state.media;
+      const iframe=Boolean(media.videoId),key=(state.group??face.side)+':'+media.id;
+      hasIframe||=iframe;
+      if(face.mediaKey!==key){
+        this.resetTowerFace(face);
+        face.mediaKey=key;
+        face.displayMaterial.map=face.mesh.userData.displayTexture;
+        this.paintScreen(face.mesh,'Đang tải video');
+        if(iframe)this.openTowerYoutube(face,key);
+      }
+      face.element.style.visibility=iframe?'visible':'hidden';
+      const material=face.displayMaterial;
+      material.opacity=iframe?0:1;
+      material.blending=iframe?THREE.NoBlending:THREE.NormalBlending;
+      material.color.setHex(iframe?0x000000:0xffffff);
+      material.needsUpdate=true;
+      if(!iframe){
+        let feed=this.towerFeeds.get(key);
+        if(!feed){
+          feed=new TowerFaceVideo({...face,startSeconds:0},message=>{
+            for(const screen of feed.faces){
+              this.paintScreen(screen.mesh,message);
+              screen.displayMaterial.map=screen.mesh.userData.displayTexture;
+            }
+          });
+          feed.faces=new Set();feed.now=()=>Date.now()+this.towerClockOffset;
+          feed.onPicture=()=>this.applyTowerAudio();
+          this.towerFeeds.set(key,feed);
+          feed.setQuality(this.towerVideoQuality);
+          feed.load(media,ensureHls);
+        }
+        face.feed=feed;
+        feed.faces.add(face);
+        feed.state=state;
+        if(feed.video.readyState>=2)feed.showPicture();
+      }
     }
+    for(const [key,feed] of this.towerFeeds){
+      if(!feed.faces.size){feed.dispose();this.towerFeeds.delete(key);}
+    }
+    this.towerRenderMode=hasIframe?'youtube':'native';
+    this.container.classList.toggle('tower-iframe-mode',hasIframe);
+    this.setCssActive(hasIframe);
+    this.syncTowerFaces();
     this.applyTowerAudio();
   }
 
-  setTowerYoutubeSource(videoId) {
-    this.clearTowerMedia();
-    this.setTowerRenderMode('youtube');
-    for (const face of this.towerScreens.values()) {
-      face.videoId = videoId;
-      face.startStatus = 'waiting';
-      face.fallbackAttempted = false;
-      delete face.element.dataset.playbackStart;
-      this.setTowerScreenStatus(face, 'ĐANG TẢI YOUTUBE LIVE');
-    }
-    this.startTowerPlayers();
+  async openTowerYoutube(face,key){
+    this.setTowerScreenStatus(face,'Đang kết nối YouTube');
+    const current=()=>this.towerScreens?.get(face.side)===face&&face.mediaKey===key;
+    try{
+      await this.towerApiLoader();
+      if(!current())return;
+      const mount=document.createElement('div');
+      face.playerHost.append(mount);
+      face.player=new YT.Player(mount,{width:'100%',height:'100%',videoId:face.state.media.videoId,
+        playerVars:{autoplay:0,controls:0,disablekb:1,fs:0,mute:1,playsinline:1,origin:location.origin,
+          start:Math.floor(face.state.start)},
+        events:{
+          onReady:({target})=>{
+            if(!current())return;
+            face.playerReady=true;
+            target.mute();
+            const frame=target.getIframe();
+            frame.tabIndex=-1;frame.inert=true;frame.style.border='0';
+            this.syncTowerFaces();this.applyTowerAudio();
+          },
+          onStateChange:({data})=>{
+            if(current()&&data===1)this.setTowerScreenStatus(face,'',false);
+          },
+          onError:()=>{
+            if(current())this.setTowerScreenStatus(face,'YouTube không cho phép phát nội dung này');
+          }
+        }});
+    }catch{if(current())this.setTowerScreenStatus(face,'Không kết nối được YouTube');}
   }
 
-  towerElapsed() {
-    const state = this.towerPlayback;
-    if (!state) return 0;
-    return state.time + (state.playing ? Math.max(0, Date.now() - state.updatedAt) / 1000 * state.rate : 0);
-  }
-
-  // Socket.IO carries elapsed programme time; never publish a face's absolute offset.
-  towerClock() {
-    const face = this.towerScreens?.get('north');
-    if (face?.feed) {
-      const {video} = face.feed, offset = face.feed.startOffset();
-      if (video.readyState && !video.seeking && offset !== null) return Math.max(0, video.currentTime - offset);
-    } else if (face?.playerReady && !face.fallbackAttempted) {
-      const time = face.player.getCurrentTime?.();
-      if (Number.isFinite(time) && time >= face.startSeconds) return time - face.startSeconds;
-    }
-    return this.towerElapsed();
-  }
-
-  setTowerPlaybackState(playing, time = 0, rate = 1, updatedAt = Date.now()) {
-    this.towerPlayback = {playing: !!playing, time: Math.max(0, Number(time) || 0), rate: Number(rate) || 1, updatedAt};
-    for (const face of this.towerScreens?.values() || []) {
-      if (face.feed) {
-        face.feed.state = this.towerPlayback;
-        face.feed.sync();
-      } else if (face.playerReady) {
-        const player = face.player;
-        const target = (face.fallbackAttempted ? 0 : face.startSeconds) + this.towerElapsed();
-        if (Math.abs(player.getCurrentTime() - target) > 2) player.seekTo(target, true);
-        player.setPlaybackRate?.(this.towerPlayback.rate);
-        if (playing) player.playVideo(); else player.pauseVideo();
+  syncTowerFaces(now=Date.now()+(this.towerClockOffset??0)){
+    for(const feed of this.towerFeeds?.values()??[])feed.sync();
+    for(const face of this.towerScreens?.values()??[]){
+      const state=face.state;
+      if(!state)continue;
+      const player=face.playerReady?face.player:null;
+      const duration=face.feed?.video.duration??player?.getDuration();
+      const live=face.feed?.live;
+      const observed=live===true?'live':duration;
+      if(!state.media.live&&(observed==='live'||duration>0&&Number.isFinite(duration))&&face.reportedDuration!==observed){
+        face.reportedDuration=observed;
+        this.onTowerDuration?.(face.side,state.media.id,duration,live);
       }
+      if(!player)continue;
+      const desired=state.time+(state.playing?Math.max(0,now-state.updatedAt)/1000:0);
+      const target=duration>0?Math.min(desired,Math.max(0,duration-.1)):desired;
+      const time=player.getCurrentTime()||0,phase=player.getPlayerState();
+      if(Math.abs(time-target)>1.2&&(!state.media.live||time===0||player.getVideoLoadedFraction?.()>0&&desired<duration))player.seekTo(target,true);
+      if(state.playing&&[-1,2,5].includes(phase))player.playVideo();
+      else if(!state.playing&&[1,3].includes(phase))player.pauseVideo();
     }
   }
+
   makeLights(){this.scene.add(new THREE.HemisphereLight(0xa9d8ff,0x162238,2));const sun=new THREE.DirectionalLight(0xffffff,2.4);sun.position.set(-10,22,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);this.scene.add(sun);}
   setCssActive(active) {
     this.cssMediaActive = Boolean(active);
@@ -969,7 +1104,88 @@ export class World3D {
         element._depthOcclusionMask = false;
       }
       const bits=element._depthOcclusionBits,position=new THREE.Vector3();let changed=false,index=0;for(let y=0;y<mh;y++){const localY=(.5-y/(mh-1))*params.height;for(let x=0;x<mw;x++,index++){position.set((x/(mw-1)-.5)*params.width,localY,0).applyMatrix4(mesh.matrixWorld).project(this.camera);let visible=0;if(position.z>=-1&&position.z<=1&&position.x>=-1&&position.x<=1&&position.y>=-1&&position.y<=1){const px=Math.min(width-1,Math.max(0,Math.round((position.x*.5+.5)*(width-1)))),py=Math.min(height-1,Math.max(0,Math.round((position.y*.5+.5)*(height-1)))),offset=(py*width+px)*4,sceneDepth=unpackDepthRGBA(this.occlusionReadback[offset],this.occlusionReadback[offset+1],this.occlusionReadback[offset+2],this.occlusionReadback[offset+3]),screenDepth=position.z*.5+.5;visible=screenFragmentVisible(screenDepth,sceneDepth)?255:0;}if(bits[index]!==visible){bits[index]=visible;changed=true;}}}if(!changed&&element._depthOcclusionMask)continue;const ctx=canvas.getContext('2d',{alpha:true}),image=ctx.createImageData(mw,mh);for(let i=0,p=3;i<bits.length;i++,p+=4)image.data[p]=bits[i];ctx.putImageData(image,0,0);element.dataset.depthOcclusionVisibility=(bits.reduce((sum,value)=>sum+(value?1:0),0)/bits.length).toFixed(3);const mask=canvas.toDataURL('image/png'),url=`url("${mask}")`;element.style.maskImage=url;element.style.webkitMaskImage=url;element.style.maskSize='100% 100%';element.style.webkitMaskSize='100% 100%';element.style.maskMode='alpha';element.style.webkitMaskSourceType='alpha';element._depthOcclusionMask=true;}}
-  clearWorld(){this.t1DoorView=null;this.chooseSpotlightTarget(null);this.cinemaEffects=null;this.oxygen=null;this.resetEventObjects();this.eventClock=null;if(this.cinemaSurface)this.cinemaSurface.style.visibility='hidden';this.setCssActive(false);this.clearCinemaVideo();this.icu?.dispose();this.icu=null;this.clearTowerMedia();this.towerGroup=null;this.towerPlayback=null;const geometries=new Set(),materials=new Set(),textures=new Set();this.scene.traverse(o=>{if(o.isLight&&o.shadow)o.shadow.dispose();if(o.geometry)geometries.add(o.geometry);const list=Array.isArray(o.material)?o.material:o.material?[o.material]:[];for(const m of list){materials.add(m);if(m.map)textures.add(m.map);}});for(const t of textures)t.dispose();for(const m of materials)m.dispose();for(const g of geometries)g.dispose();while(this.scene.children.length)this.scene.remove(this.scene.children[this.scene.children.length-1]);while(this.cssScene.children.length)this.cssScene.remove(this.cssScene.children[this.cssScene.children.length-1]);this.remote.clear();this.seats=[];this.benches=[];this.cameraObstacles=[];this.solidColliders=[];this.seatPath=null;this.keys=Object.create(null);this.keyOrder=Object.create(null);this.keyHeading=Object.create(null);this.local=null;this.localSeat=null;this.localBench=null;this.seatAction=false;this.ticket=null;this.ticketAvailability=null;this.towerScreens=null;this.cinemaScreen=null;this.cinemaScreenMesh=null;this.cinemaSurfaceObject=null;this.cinemaCurtains=[];this.cinemaWallLights=[];this.cinemaMoodLight=null;this.cameraDistance=9;this.cameraDistanceTarget=9;this.cameraDistanceLimit=9;this.cameraTargetBias?.set(0,0,0);this.cameraPresetTarget=null;this.cameraMode='third';this.camera.fov=60;this.camera.updateProjectionMatrix();this.makeLights();}
+  clearWorld(){
+    this.resetControls();
+    this.footrestTracks={};
+    this.seatFootrests=new Map();
+    this.movingFootrests=new Set();
+    this.seatOwners={};
+    this.benchOwners={};
+    this.t1DoorView=null;
+    this.chooseSpotlightTarget(null);
+    this.cinemaEffects=null;
+    this.oxygen=null;
+    this.resetEventObjects();
+    this.eventClock=null;
+
+    this.clearCinemaVideo();
+    this.icu?.dispose();
+    this.icu=null;
+    this.clearTowerMedia();
+    this.setCssActive(false);
+    this.occlusionDepthTarget?.dispose();
+    this.occlusionDepthTarget=null;
+    this.occlusionReadback=new Uint8Array(0);
+    this.occlusionUpdateAt=-Infinity;
+    const surface=this.cinemaSurface;
+    if(surface){
+      surface.style.maskImage='';
+      surface.style.webkitMaskImage='';
+      surface._depthOcclusionCanvas=null;
+      surface._depthOcclusionBits=null;
+      surface._depthOcclusionMask=false;
+      delete surface.dataset.depthOcclusionVisibility;
+      delete surface.dataset.renderMode;
+      delete surface.dataset.videoReadyState;
+    }
+
+    const geometries=new Set(),materials=new Set(),textures=new Set();
+    this.scene.traverse(object=>{
+      if(object.isLight)object.shadow?.dispose();
+      if(object.isInstancedMesh)object.dispose();
+      if(object.geometry)geometries.add(object.geometry);
+      const parts=Array.isArray(object.material)?object.material:[object.material];
+      for(const material of parts){
+        if(!material)continue;
+        materials.add(material);
+        if(material.map)textures.add(material.map);
+      }
+    });
+    for(const texture of textures)texture.dispose();
+    for(const material of materials)material.dispose();
+    for(const geometry of geometries)geometry.dispose();
+    this.scene.clear();
+    this.cssScene.clear();
+
+    this.remote.clear();
+    this.seats=[];
+    this.benches=[];
+    this.cameraObstacles=[];
+    this.solidColliders=[];
+    this.local=null;
+    this.localSeat=null;
+    this.localBench=null;
+    this.seatAction=false;
+    this.ticket=null;
+    this.ticketAvailability=null;
+    this.towerGroup=null;
+    this.towerScreens=null;
+    this.cinemaScreen=null;
+    this.cinemaScreenMesh=null;
+    this.cinemaSurfaceObject=null;
+    this.cinemaCurtains=[];
+    this.cinemaWallLights=[];
+    this.cinemaMoodLight=null;
+    this.cameraDistance=9;
+    this.cameraDistanceTarget=9;
+    this.cameraDistanceLimit=9;
+    this.cameraTargetBias.set(0,0,0);
+    this.cameraPresetTarget=null;
+    this.cameraMode='third';
+    this.camera.fov=60;
+    this.camera.updateProjectionMatrix();
+    this.makeLights();
+  }
   addSolidBounds(minX,maxX,minZ,maxZ){this.solidColliders.push({minX,maxX,minZ,maxZ});}
   groundHeight(x, z, footContact = false) {
     if(this.mode==='gathering')return gatheringFloorHeight(x,z);
@@ -1007,6 +1223,12 @@ export class World3D {
       }
     }
     if(this.mode==='gathering')return gatheringBlocked(x,z,r);
+    if(this.seatFootrests.size){
+      const time=this.postureTime(performance.now());
+      for(const [id,track] of Object.entries(this.footrestTracks)){
+        if((track.extended||time<track.at+FOOTREST_DURATION)&&footrestBlocks(seatPosition(id,this.roomId),track,time,x,z,r))return true;
+      }
+    }
     return (this.mode==='plaza'&&plazaFurnitureBlocked(x,z,r))||
       (this.roomId==='outdoor'&&this.mode==='cinema'&&(isOutdoorRockBlocked(x,z,r)||isOutdoorRailBlocked(x,z)))||
       this.solidColliders.some(b=>x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ);
@@ -1051,7 +1273,8 @@ export class World3D {
     const heading=u.rotation??avatar.rotation.y;
     // S can back out of a narrow space where there is no room for the
     // whole prone body to turn through a half-circle.
-    const sNewest=this.keys.KeyS&&DIRECTION_KEYS.every(key=>!this.keys[key]||this.keyOrder[key]<=this.keyOrder.KeyS);
+    const sNewest=this.touchKeys?this.touchKeys.KeyS&&!this.touchKeys.KeyW&&!this.touchKeys.KeyA&&!this.touchKeys.KeyD:
+      this.keys.KeyS&&DIRECTION_KEYS.every(key=>!this.keys[key]||this.keyOrder[key]<=this.keyOrder.KeyS);
     const backward=input&&sNewest&&Math.abs(shortestAngleDelta(heading,input.heading))>Math.PI*.60;
     const desired=input?input.heading+(backward?Math.PI:0):heading;
     const turn=THREE.MathUtils.clamp(shortestAngleDelta(heading,desired),-3.7*dt,3.7*dt);
@@ -1077,59 +1300,153 @@ export class World3D {
   movementHeadingForKey(code){const forward=new THREE.Vector3();if(this.cameraMode==='first'&&this.local){const yaw=this.local.rotation.y+(this.cameraYaw??this.pointer.yaw);forward.set(Math.sin(yaw),0,Math.cos(yaw));}else{this.camera.getWorldDirection(forward);forward.y=0;if(forward.lengthSq()<1e-6){const yaw=Math.PI-(this.cameraYaw??this.pointer.yaw);forward.set(Math.sin(yaw),0,Math.cos(yaw));}else forward.normalize();}return viewRelativeHeading(forward,code);}
   getMovementInput(){
     const facing=this.local?.userData.rotation??this.local?.rotation.y??0;
+    if(this.cameraMode==='first'&&!this.local?.userData.wheelchairId&&postureTarget(this.local?.userData.posture)!=='prone'){
+      const yaw=this.firstPersonHeading??(this.local?.rotation.y??0)+(this.cameraYaw??this.pointer.yaw);
+      return firstPersonMovement(this.touchKeys??this.keys,yaw);
+    }
+    if(this.touchKeys){
+      const movement=firstPersonMovement(this.touchKeys,this.movementHeadingForKey('KeyW')??facing);
+      return movement&&{heading:movement.heading,fast:movement.fast,cameraRelative:true};
+    }
     return movementInput(this.keys,this.keyOrder,key=>this.keyHeading[key]??this.movementHeadingForKey(key),facing);
   }
   focusControls(){this.renderer.domElement.focus({preventScroll:true});}
-  resetControls(){this.keys=Object.create(null);this.keyOrder=Object.create(null);this.keyHeading=Object.create(null);this.seatPath=null;this.sTurnRequested=false;this.turnAround=null;this.pointer.down=false;}
+  resetControls(){
+    this.firstPersonHeading=undefined;this.firstPersonOrbitYaw=undefined;
+    this.keys=Object.create(null);this.keyOrder=Object.create(null);this.keyHeading=Object.create(null);
+    this.seatPath=null;this.sTurnRequested=false;this.turnAround=null;this.pointer.down=false;
+    this.touchKeys=null;this.cancelTouchCamera();this.onControlsReset?.();
+  }
   setInitialRoomCamera(spawn,{yaw=-.45,pitch=.42,distance=28,mode='wide'}={}){this.cameraMode=mode;this.cameraPresetName=mode;this.cameraOrbitEnabled=mode==='third';this.cameraPresetTarget=null;this.camera.fov=60;this.camera.updateProjectionMatrix();this.pointer.yaw=yaw;this.pointer.pitch=pitch;this.cameraYaw=yaw;this.cameraPitch=pitch;this.cameraDistance=distance;this.cameraDistanceTarget=distance;this.cameraDistanceLimit=this.mode==='plaza'?PLAZA_MAX_CAMERA_DISTANCE:distance;this.cameraTargetBias.set(0,0,0);const focus=new THREE.Vector3(spawn.x,spawn.y+1.05,spawn.z),horizontal=distance*Math.cos(pitch),offset=new THREE.Vector3(-Math.sin(yaw)*horizontal,Math.sin(pitch)*distance,Math.cos(yaw)*horizontal);this.camera.position.copy(focus).add(offset);this.camera.lookAt(focus);}
-  makePlaza(){this.roomId='plaza';this.mode='plaza';this.clearWorld();this.boxGeometryCache=new Map();this.scene.background=new THREE.Color('#274967');this.scene.fog=new THREE.Fog('#274967',35,100);
+  makePlaza(){this.roomId='plaza';this.mode='plaza';this.clearWorld();this.plazaTouchZoomDone=false;this.plazaTouchLook=null;this.boxGeometryCache=new Map();this.scene.background=new THREE.Color('#274967');this.scene.fog=new THREE.Fog('#274967',35,100);
     const ground=new THREE.Mesh(new THREE.PlaneGeometry(90,90),this.mat('#477da5'));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;ground.receiveShadow=true;this.scene.add(ground);
     // Perspective plaza paving and illuminated walkways.
     const tileCountX=PLAZA_INTERACTIVE_HALF*2/PLAZA_GRID_UNIT,tileCountZ=(PLAZA_FRONT_BOUNDARY-PLAZA_SIDE_WALL_REAR_Z)/PLAZA_GRID_UNIT,tileGeometry=new THREE.BoxGeometry(PLAZA_GRID_UNIT-.04,.08,PLAZA_GRID_UNIT-.04),tileMaterial=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.9}),tileMesh=new THREE.InstancedMesh(tileGeometry,tileMaterial,tileCountX*tileCountZ),tileMatrix=new THREE.Matrix4(),tileColor=new THREE.Color();let tileIndex=0;for(let ix=0;ix<tileCountX;ix++)for(let iz=0;iz<tileCountZ;iz++){tileMatrix.makeTranslation(-PLAZA_INTERACTIVE_HALF+PLAZA_GRID_UNIT/2+ix*PLAZA_GRID_UNIT,-.04,PLAZA_SIDE_WALL_REAR_Z+PLAZA_GRID_UNIT/2+iz*PLAZA_GRID_UNIT);tileMesh.setMatrixAt(tileIndex,tileMatrix);tileColor.set((ix+iz)%2?'#5689ad':'#4e7fa3');tileMesh.setColorAt(tileIndex,tileColor);tileIndex++;}tileMesh.instanceMatrix.needsUpdate=true;if(tileMesh.instanceColor)tileMesh.instanceColor.needsUpdate=true;tileMesh.receiveShadow=true;this.scene.add(tileMesh);
     this.addNeonLine(this.scene,-PLAZA_INTERACTIVE_HALF,PLAZA_SIDE_WALL_REAR_Z,-PLAZA_INTERACTIVE_HALF,PLAZA_FRONT_BOUNDARY,'#53d9ef');this.addNeonLine(this.scene,PLAZA_INTERACTIVE_HALF,PLAZA_SIDE_WALL_REAR_Z,PLAZA_INTERACTIVE_HALF,PLAZA_FRONT_BOUNDARY,'#53d9ef');
-    this.addNeonLine(this.scene,-8,PLAZA_FRONT_BOUNDARY,-8,-18,'#ffd38a');this.addNeonLine(this.scene,8,PLAZA_FRONT_BOUNDARY,8,-18,'#ffd38a');
-    // Distant city skyline with alternating cyan and warm windows.
+
+    this.addPlazaWalkwayLights();
     const sideStartZ = PLAZA_REAR_WALL_Z + .3;
     const wallLength = PLAZA_SIDE_WALL_FRONT_Z - sideStartZ, wallCenterZ = (PLAZA_SIDE_WALL_FRONT_Z + sideStartZ) / 2;
-    const accent=new THREE.MeshStandardMaterial({color:'#751b2a',emissive:'#ff2b43',emissiveIntensity:1.2,roughness:.46});
-    const accentHalo=t1WallHalo('#ff233e',3.05,1.52,.34);
-    const accents=new THREE.Group();accents.name='Red plaza wall relief LEDs';this.scene.add(accents);
-    for(const side of [-1,1]){const x=side*PLAZA_BUILDING_CENTER_X,insideX=side*(PLAZA_BUILDING_INNER_X-.045);this.addBox(this.scene,x,5,wallCenterZ,PLAZA_BUILDING_WIDTH,10,wallLength,'#244769');this.addSolidBounds(side<0?-PLAZA_BUILDING_CENTER_X-PLAZA_BUILDING_WIDTH/2:PLAZA_BUILDING_INNER_X,side<0?-PLAZA_BUILDING_INNER_X:PLAZA_BUILDING_CENTER_X+PLAZA_BUILDING_WIDTH/2,PLAZA_SIDE_WALL_REAR_Z,PLAZA_SIDE_WALL_FRONT_Z);
-      // Repeating illuminated facade panels add detail along the newly extended solid walls.
-      for (const z of PLAZA_FRAME_Z) {
-        this.addBox(this.scene, insideX, 5, z, .12, 7.6, 2.96, '#315b78');
-        for (const y of [1.18, 8.82]) this.addBox(this.scene, insideX, y, z, .14, .14, 3.05, '#8cb9cb');
-        for (const edge of [-1.48, 1.48]) this.addBox(this.scene, insideX, 5, z + edge, .14, 7.5, .12, '#8cb9cb');
-        this.addBox(accents,insideX-side*.018,5,z,.16,.1,1.7,accent);
-        const glow=accentHalo.clone();
-        glow.position.set(insideX-side*.077,5,z);
-        glow.rotation.y=-side*Math.PI/2;
-        this.scene.add(glow);
-      }
-      for(const z of PLAZA_FRAME_Z.filter((_,i)=>i%4===1)){
-        const wash=new THREE.PointLight('#ff2b43',.75,2.9,2);
-        wash.position.set(insideX-side*.36,4.93,z);
-        wash.name='Plaza red wall relief spill';this.scene.add(wash);
-      }
+    const bayEdges=[sideStartZ,...PLAZA_LAMP_Z,PLAZA_SIDE_WALL_FRONT_Z];
+    const wallMaterials={panel:this.mat('#315875'),surround:this.mat('#254662'),
+      recess:this.mat('#17354b'),trim:this.mat('#8cb9cb',.62)};
+    for(const side of [-1,1]){const x=side*PLAZA_BUILDING_CENTER_X;this.addBox(this.scene,x,5,wallCenterZ,PLAZA_BUILDING_WIDTH,10,wallLength,'#244769');this.addSolidBounds(side<0?-PLAZA_BUILDING_CENTER_X-PLAZA_BUILDING_WIDTH/2:PLAZA_BUILDING_INNER_X,side<0?-PLAZA_BUILDING_INNER_X:PLAZA_BUILDING_CENTER_X+PLAZA_BUILDING_WIDTH/2,PLAZA_SIDE_WALL_REAR_Z,PLAZA_SIDE_WALL_FRONT_Z);
+      const relief=new THREE.Group();
+      relief.name='Plaza side wall relief';
+      this.addPaneledWallBays(relief,side,{innerX:PLAZA_BUILDING_INNER_X,bays:bayEdges.length-1,
+        bayEdges,height:5,reliefCeiling:10,...wallMaterials,obstacles:false});
+      this.mergeStaticAssembly(relief);
+      relief.children.forEach(part=>part.castShadow=false);
+      this.scene.add(relief);
+      this.addPlazaUpperWall(side,bayEdges,wallMaterials);
     }
-    this.mergeStaticAssembly(accents);accents.children[0].castShadow=false;
-    for(let i=0;i<28;i++){const column=i%14,row=Math.floor(i/14),x=-32+column*(64/13),z=row===0?PLAZA_SKYLINE_FRONT_Z:PLAZA_SKYLINE_REAR_Z,h=18+(i%6)*2.4,w=2.5+(i%3)*.2;this.addBox(this.scene,x,h/2,z,w,h,2.1,i%3?'#315b80':'#244769');this.addSolidBounds(x-w/2,x+w/2,z-1.1,z+1.1);for(let j=0;j<Math.floor(h/1.25);j++){for(let k=0;k<2;k++)this.addBox(this.scene,x+(k-.5)*.8,.8+j*1.25,z+1.056,.38,.065,.045,(i+j+k)%4===0?'#f4d49a':'#71dfff');}}
+    this.scene.add(makePlazaSkyline());
     this.addPlazaFurniture();
     // Plaza entrance portal and ticket kiosk.
     const rearWallTop=PLAZA_REAR_WALL_HEIGHT;this.addBox(this.scene,0,rearWallTop/2,PLAZA_REAR_WALL_Z,(PLAZA_BUILDING_CENTER_X+PLAZA_BUILDING_WIDTH/2)*2,rearWallTop,.6,'#d4e5ec');this.addSolidBounds(-PLAZA_INTERACTIVE_HALF,PLAZA_INTERACTIVE_HALF,PLAZA_REAR_WALL_Z-.4,PLAZA_REAR_WALL_Z+.4);this.addBox(this.scene,0,rearWallTop/2,PLAZA_REAR_WALL_Z+.321,PLAZA_BUILDING_INNER_X*2,rearWallTop-.8,.1,'#12344b');
-    this.addPlazaRearWallBays(rearWallTop);
+
     const rear=PLAZA_REAR_WALL_Z+.343,wallX=PLAZA_BUILDING_INNER_X-.036;
-    const perimeter=[-1,1].map(side=>({a:[side*wallX,0,rear],b:[side*wallX,0,PLAZA_SIDE_WALL_FRONT_Z],normal:[-side,0]}));
-    perimeter.push({a:[-wallX,0,rear],b:[wallX,0,rear],normal:[0,1]});
-    const washPoints=[-1,1].flatMap(side=>[-15,6,27,40].map(z=>[side*(wallX-.27),.27,z]));
-    washPoints.push([-11,.27,rear+.27],[11,.27,rear+.27]);
-    this.addWallBaseLighting(perimeter,washPoints,'#ff263f','Plaza wall-base lighting');
-    const signX=PLAZA_SIGN_CENTER_X,signWidth=PLAZA_SIGN_WIDTH,signZ=PLAZA_REAR_WALL_Z+.38,signY=16.5,signHeight=3.6,signBottom=signY-signHeight/2;this.addBox(this.scene,signX,signY,signZ,signWidth,signHeight,.34,'#102b40');for(const x of [signX-signWidth*.34,signX+signWidth*.34])this.addBox(this.scene,x,(rearWallTop+signBottom)/2,signZ,.24,signBottom-rearWallTop,.45,'#d4e5ec');this.addSign(this.scene,PLAZA_REAR_WALL_SIGN_TEXT,signX,signY,signZ+.19,signWidth-.3,3.35);
-    this.ticket=new THREE.Group();this.ticket.userData.kind='ticket';this.ticket.position.set(0,0,-16);this.addSolidBounds(-3,3,-17.5,-14.5);
-    this.addBox(this.ticket,0,1.3,0,5.2,2.6,2.25,'#10263a');this.addBox(this.ticket,0,1.02,1.28,5.8,.2,.72,'#d2e0e8');this.addBox(this.ticket,0,2.15,1.12,4.55,1.12,.13,'#071520');this.addBox(this.ticket,0,2.73,1.18,4.7,.13,.18,'#7aeaff');this.addBox(this.ticket,0,3.15,.05,6,.22,2.8,'#91eaff');this.addBox(this.ticket,0,3.31,-.08,5.9,.12,2.7,'#152d43');this.addSign(this.ticket,'TICKET OFFICE',0,3.78,.05,4.8,.75);
-    this.addBox(this.ticket,-2.45,1.62,1.22,.12,1.7,.12,'#6ce8ff');this.addBox(this.ticket,2.45,1.62,1.22,.12,1.7,.12,'#6ce8ff');const kioskLamp=new THREE.PointLight(0x54cfff,2.8,9);kioskLamp.position.set(0,3.4,1.1);this.ticket.add(kioskLamp);this.scene.add(this.ticket);this.createTicketAvailabilityDisplay();
+    const front=PLAZA_SIDE_WALL_FRONT_Z;
+    const perimeter=[
+      {a:[-wallX,0,front],b:[-wallX,0,rear],normal:[1,0]},
+      {a:[-wallX,0,rear],b:[wallX,0,rear],normal:[0,1]},
+      {a:[wallX,0,rear],b:[wallX,0,front],normal:[-1,0]}
+    ];
+    this.addWallBaseLighting(perimeter,'#ff263f','Plaza wall-base lighting',{flatPerimeter:true});
+    this.addPlazaNameSign(rearWallTop);
+    this.makePlazaTicketCounter();
     this.makeMediaTower();
     this.setInitialRoomCamera(roomSpawnPosition('plaza'),{yaw:-.18,pitch:.62,distance:THIRD_PERSON_DISTANCE,mode:'third'});
+  }
+  addPlazaUpperWall(side,edges,materials){
+    const upper=new THREE.Group(),plates=new THREE.Group();upper.name='Plaza upper wall relief';
+    const x=inset=>side*(PLAZA_BUILDING_INNER_X-inset);
+    const add=(at,y,z,w,h,d,material)=>this.addBox(upper,x(at),y,z,w,h,d,material);
+    const profile=(width,height,cut)=>{
+      const w=width/2,h=height/2;
+      const path=new THREE.Shape();
+      path.moveTo(-w+cut,-h);path.lineTo(w-cut,-h);path.lineTo(w,-h+cut);path.lineTo(w,h-cut);
+      path.lineTo(w-cut,h);path.lineTo(-w+cut,h);path.lineTo(-w,h-cut);path.lineTo(-w,-h+cut);path.closePath();
+      return path;
+    };
+    const plate=(span,height,cut,at,depth,y,z,material)=>{
+      const shape=new THREE.ExtrudeGeometry(profile(span,height,cut),{depth,bevelEnabled:false});
+      const mesh=new THREE.Mesh(shape,material);mesh.position.set(x(at),y,z);mesh.rotation.y=-side*Math.PI/2;
+      plates.add(mesh);
+    };
+    for(let i=1;i<edges.length;i++){
+      const start=edges[i-1],end=edges[i],z=(start+end)/2,width=end-start;
+      plate(width-.34,4.55,.23,.015,.10,7.55,z,materials.surround);
+      plate(width-.62,3.91,.19,.116,.034,7.58,z,materials.recess);
+      plate(width-1.07,2.82,.44,.151,.052,7.72,z,materials.panel);
+      for(const endSign of [-1,1]){
+        add(.175,7.57,z+endSign*(width/2-.4),.13,2.35,.10,materials.panel);
+        add(.249,7.57,z+endSign*(width/2-.4),.026,2.06,.028,materials.trim);
+      }
+      add(.162,5.57,z,.13,.12,width-.75,materials.panel);
+    }
+    const extrusions=[...plates.children];
+    this.mergeStaticAssembly(upper);this.mergeStaticAssembly(plates);
+    for(const part of extrusions)part.geometry.dispose();
+    upper.add(plates);
+    upper.traverse(part=>{if(part.isMesh)part.castShadow=false;});
+    this.scene.add(upper);
+  }
+  addPlazaWalkwayLights(){
+    const length=PLAZA_FRONT_BOUNDARY+18;
+    const line=new THREE.BoxGeometry(.068,.035,length);
+    const led=new THREE.MeshStandardMaterial({color:'#ffce39',emissive:'#ffc300',emissiveIntensity:.8});
+    const canvas=document.createElement('canvas');canvas.width=64;canvas.height=256;
+    const ctx=canvas.getContext('2d'),cross=ctx.createLinearGradient(0,0,canvas.width,0);
+    for(const [offset,alpha] of [[0,0],[.22,.024],[.5,.115],[.78,.024],[1,0]]){
+      cross.addColorStop(offset,`rgba(255,202,63,${alpha})`);
+    }
+    ctx.fillStyle=cross;ctx.fillRect(0,0,canvas.width,canvas.height);
+    const ends=ctx.createLinearGradient(0,0,0,canvas.height);
+    for(const [offset,alpha] of [[0,0],[.025,1],[.975,1],[1,0]])ends.addColorStop(offset,`rgba(0,0,0,${alpha})`);
+    ctx.globalCompositeOperation='destination-in';ctx.fillStyle=ends;ctx.fillRect(0,0,canvas.width,canvas.height);
+    const washGeometry=new THREE.PlaneGeometry(2.2,length);
+    const washMaterial=new THREE.MeshBasicMaterial({map:this.displayTexture(canvas),transparent:true,
+      blending:THREE.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
+    for(const x of [-8,8]){
+      const z=(PLAZA_FRONT_BOUNDARY-18)/2,strip=new THREE.Mesh(line,led),wash=new THREE.Mesh(washGeometry,washMaterial);
+      strip.name='Yellow plaza walkway strip';strip.position.set(x,.026,z);
+      wash.name='Uniform plaza walkway wash';wash.position.set(x,.016,z);wash.rotation.x=-Math.PI/2;
+      this.scene.add(strip,wash);
+    }
+  }
+  addPlazaNameSign(wallTop){
+    const width=PLAZA_SIGN_WIDTH,height=1.72,depth=.62;
+    const sign=new THREE.Group();sign.name='Plaza name sign';
+    sign.position.set(PLAZA_SIGN_CENTER_X,wallTop+height/2,PLAZA_REAR_WALL_Z+.38);
+    this.addBox(sign,0,0,0,width,height,depth,'#102b40');
+    const led=new THREE.MeshStandardMaterial({color:'#7bd6ec',emissive:'#58c9ea',emissiveIntensity:.62});
+    const edge=.042,z=depth/2;
+    for(const side of [-1,1]){
+      this.addBox(sign,0,side*(height-edge)/2,z,width,edge,.036,led).castShadow=false;
+      this.addBox(sign,side*(width-edge)/2,0,z,edge,height-2*edge,.036,led).castShadow=false;
+    }
+
+    const canvas=document.createElement('canvas');canvas.width=2048;
+    canvas.height=Math.round(canvas.width*height/width);
+    const ctx=canvas.getContext('2d'),fontSize=canvas.width*1.09/width;
+    const texture=this.displayTexture(canvas);
+    const title=new THREE.Mesh(new THREE.PlaneGeometry(width,height),
+      new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false}));
+    title.name='Plaza name typography';title.position.z=z+.025;sign.add(title);this.scene.add(sign);
+    const text=PLAZA_REAR_WALL_SIGN_TEXT.normalize('NFC');
+    const paint=family=>{
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.font=`800 ${fontSize}px ${family}`;
+      ctx.fillStyle='#eaf8ff';ctx.textAlign='center';ctx.textBaseline='alphabetic';
+      const {actualBoundingBoxAscent,actualBoundingBoxDescent,actualBoundingBoxLeft,actualBoundingBoxRight}=ctx.measureText(text);
+      ctx.fillText(text,(canvas.width+actualBoundingBoxLeft-actualBoundingBoxRight)/2,
+        (canvas.height+actualBoundingBoxAscent-actualBoundingBoxDescent)/2);
+      texture.needsUpdate=true;
+    };
+    document.fonts.load(`800 ${fontSize}px "Be Vietnam Pro"`,text).then(faces=>{
+      if(sign.parent)paint(faces.length?'"Be Vietnam Pro"':'Arial');
+    }).catch(()=>{if(sign.parent)paint('Arial');});
   }
   addPlazaFurniture(){
     // Fix the lanterns at the wall-frame midpoints before placing any furniture.
@@ -1186,50 +1503,39 @@ export class World3D {
     }
   }
 
-  addPlazaRearWallBays(height){
-    const relief=new THREE.Group();relief.name='Plaza rear wall relief from gathering side walls';
-    relief.position.set(0,0,PLAZA_REAR_WALL_Z+.33);
-    relief.rotation.y=-Math.PI/2;
-    const half=PLAZA_BUILDING_INNER_X, referenceBay=(GATHERING_BOUNDS.maxZ-GATHERING_BOUNDS.minZ)/6;
-    this.addPaneledWallBays(relief,-1,{innerX:0,minZ:-half,maxZ:half,bays:Math.round(2*half/referenceBay),height,
-      panel:this.mat('#315875'),surround:this.mat('#254662'),recess:this.mat('#17354b'),trim:this.mat('#8cb9cb',.62),
-      obstacles:false});
-    this.mergeStaticAssembly(relief);
-    relief.children.forEach(part=>part.castShadow=false);
-    this.scene.add(relief);
+  makePlazaTicketCounter(){
+    const ticket=new THREE.Group();ticket.name='Plaza ticket counter';ticket.userData.kind='ticket';
+    ticket.position.set(0,0,PLAZA_TICKET_Z);this.ticket=ticket;this.scene.add(ticket);
+    this.addBox(ticket,0,1.3,0,5.2,2.6,2.25,'#10263a');
+    this.addBox(ticket,0,1.02,1.28,5.8,.2,.72,'#d2e0e8');
+    this.addBox(ticket,0,2.15,1.12,4.55,1.12,.13,'#071520');
+    this.addBox(ticket,0,2.73,1.18,4.7,.13,.18,'#7aeaff');
+    this.addBox(ticket,0,3.15,.05,PLAZA_TICKET_HALF_WIDTH*2,.22,2.8,'#91eaff');
+    this.addBox(ticket,0,3.31,-.08,5.9,.12,2.7,'#152d43');
+    this.addSign(ticket,'TICKET OFFICE',0,3.78,.05,4.8,.75);
+    for(const side of [-1,1]){
+      this.addBox(ticket,side*2.45,1.62,1.22,.12,1.7,.12,'#6ce8ff');
+    }
+    const light=new THREE.PointLight(0x54cfff,2.8,9);light.position.set(0,3.4,1.1);ticket.add(light);
+
+    const canvas=document.createElement('canvas');canvas.width=TICKET_BOARD_WIDTH;canvas.height=TICKET_BOARD_HEIGHT;
+    const texture=this.displayTexture(canvas);
+    const board=new THREE.Mesh(new THREE.PlaneGeometry(TICKET_BOARD_WORLD_WIDTH,TICKET_BOARD_WORLD_HEIGHT),
+      new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));
+    board.name='Ticket counter cinema information';board.position.set(0,2.04,1.42);ticket.add(board);
+    this.ticketAvailability={canvas,texture,mesh:board,rooms:[]};
+    this.drawTicketAvailability();
   }
-  createTicketAvailabilityDisplay(){const canvas=document.createElement('canvas');canvas.width=900;canvas.height=430;const texture=this.displayTexture(canvas);const mesh=new THREE.Mesh(new THREE.PlaneGeometry(4.35,2.08),new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide}));mesh.position.set(0,2.04,-14.58);mesh.userData.kind='ticket-info';this.scene.add(mesh);this.ticketAvailability={canvas,texture,mesh,rooms:[]};this.drawTicketAvailability();}
   setCinemaAvailability(rooms=[]){if(!this.ticketAvailability)return;this.ticketAvailability.rooms=rooms;this.drawTicketAvailability();}
 
   drawTicketAvailability(){
     const board=this.ticketAvailability;
     if(!board)return;
-    const ctx=board.canvas.getContext('2d'),width=board.canvas.width,height=board.canvas.height;
-    ctx.fillStyle='#081827';ctx.fillRect(0,0,width,height);
-    ctx.fillStyle='#68e4ff';ctx.fillRect(0,0,width,12);
-    ctx.fillStyle='#ecf8ff';ctx.font='800 38px '+this.displayFont;
-    ctx.fillText('TÌNH TRẠNG CHỖ NGỒI',36,66);
-    const rows=Math.max(3,board.rooms.length),stride=Math.floor((height-104)/rows);
-    const compact=rows>3;
-    for(let i=0;i<rows;i++){
-      const room=board.rooms[i],top=104+i*stride;
-      ctx.fillStyle=room?.id===T1_CINEMA_ID?'#32172a':'#132d43';
-      ctx.fillRect(28,top,844,stride-(compact?8:20));
-      ctx.fillStyle='#e8f5ff';ctx.font=(compact?'700 25px ':'700 28px ')+this.displayFont;
-      ctx.fillText(room?.name||('Rạp '+(i+1)),50,top+(compact?27:34));
-      const total=room?.totalSeats??SEAT_IDS.length,occupied=room?.occupiedSeats??0;
-      const available=room?.availableSeats??total-occupied,closed=room?.open===false,full=available===0;
-      ctx.fillStyle=closed||full?'#ff8585':'#a8c2d6';ctx.font='22px '+this.displayFont;
-      ctx.fillText(occupied+'/'+total+' ghế đã chọn · '+available+' còn trống',50,top+(compact?54:66));
-      ctx.fillStyle=closed||full?'#ff7777':'#85efb0';ctx.font='800 22px '+this.displayFont;
-      ctx.textAlign='right';
-      ctx.fillText(closed?'ĐANG KHÓA':full?'HẾT CHỖ':'CÒN CHỖ',842,top+(compact?42:48));
-      ctx.textAlign='left';
-    }
+    drawPlazaTicketBoard(board.canvas,board.rooms,this.displayFont);
     board.texture.needsUpdate=true;
   }
   makeMediaTower(){
-    const screenBottom=PLAZA_SCREEN_CLEARANCE,screenW=PLAZA_TOWER_SCREEN_WIDTH,screenH=PLAZA_TOWER_SCREEN_HEIGHT,screenY=screenBottom+screenH/2,screenTop=screenBottom+screenH,frameHalf=3.95,canopyThickness=.24,canopyY=screenTop+canopyThickness/2,postHeight=canopyY+canopyThickness/2;
+    const screenBottom=PLAZA_SCREEN_CLEARANCE,screenW=PLAZA_TOWER_SCREEN_WIDTH,screenH=PLAZA_TOWER_SCREEN_HEIGHT,screenY=screenBottom+screenH/2,screenTop=screenBottom+screenH,frameHalf=3.95,postHeight=screenTop;
     const g=new THREE.Group();g.position.set(0,0,0);this.towerGroup=g;this.towerScreens=new Map();
     const cabinet=makeTowerScreenCabinet(screenW,screenH,frameHalf+.18);
     const sides=[['north',[0,0,1],[0,0,frameHalf]],['east',[1,0,0],[frameHalf,0,0]],['south',[0,0,-1],[0,0,-frameHalf]],['west',[-1,0,0],[-frameHalf,0,0]]];
@@ -1253,24 +1559,19 @@ export class World3D {
     const pillar=new THREE.Mesh(new THREE.CylinderGeometry(.78,1.02,postHeight,24),this.mat('#f1f5f6'));pillar.position.y=postHeight/2;pillar.castShadow=true;pillar.receiveShadow=true;g.add(pillar);
     for(const [radius,y,height] of [[1.45,.24,.48],[.98,.58,.2],[.84,screenBottom+.1,.18]]){const collar=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,height,24),this.mat('#dce5e8'));collar.position.y=y;collar.castShadow=true;g.add(collar);}
     for(const [x,z,w,d] of [[0,-3.5,7.2,.2],[0,3.5,7.2,.2],[-3.5,0,.2,7.2],[3.5,0,.2,7.2]]){const arm=this.addBox(g,x,screenBottom+.5,z,w,.16,d,'#e8eff1');arm.castShadow=true;}
-    const canopy=this.addBox(g,0,canopyY,0,screenW,canopyThickness,screenW,'#f1f5f6');canopy.castShadow=true;canopy.receiveShadow=true;
-    this.addBox(g,0,canopyY-.135,0,screenW-.3,.06,screenW-.3,'#dce5e8');
-    this.scene.add(g);this.setTowerYoutubeSource(TOWER_VIDEO_ID);
+    const fasteners=new THREE.InstancedMesh(new THREE.CylinderGeometry(.073,.079,.08,6),this.mat('#627987',.3),24);
+    const boltMatrix=new THREE.Matrix4();
+    for(let i=0;i<24;i++){
+      const angle=i*Math.PI/12;
+      fasteners.setMatrixAt(i,boltMatrix.makeTranslation(Math.sin(angle)*1.29,.51,Math.cos(angle)*1.29));
+    }
+    fasteners.name='Tower base anchor bolts';
+    fasteners.castShadow=true;g.add(fasteners);
+    this.scene.add(g);
   }
-  setTowerApiLoader(loader){this.towerApiLoader=loader;this.startTowerPlayers();}
-  setTowerScreenStatus(face,message,visible=true){face.statusOverlay.textContent=message;face.statusOverlay.classList.toggle('hidden',!visible);}
-  startTowerPlayers(){
-    if(this.towerRenderMode!=='youtube'||!this.towerApiLoader||!this.towerScreens?.size||[...this.towerScreens.values()].some(face=>face.player))return;
-    const generation=++this.towerPlayerGeneration,faces=[...this.towerScreens.values()];this.setCssActive(true);
-    Promise.resolve().then(()=>this.towerApiLoader()).then(()=>{
-      if(generation!==this.towerPlayerGeneration||this.towerScreens?.size!==4)return;
-      for(const face of faces){if(face.player)continue;const mount=document.createElement('div');face.playerHost.replaceChildren(mount);face.player=new YT.Player(mount,{width:'100%',height:'100%',videoId:face.videoId||TOWER_VIDEO_ID,playerVars:{autoplay:1,controls:0,disablekb:1,enablejsapi:1,fs:0,mute:1,playsinline:1,rel:0,start:face.startSeconds,origin:location.origin},events:{onReady:event=>{if(generation!==this.towerPlayerGeneration)return;const player=event.target;face.playerReady=true;face.verificationStartedAt=performance.now();player.mute();try{player.seekTo(face.startSeconds+this.towerElapsed(),true);}catch(error){console.warn(`[tower:${face.side}] seek to ${face.startSeconds}s was rejected; continuing from the available position.`,error);}player.setPlaybackRate?.(this.towerPlayback?.rate||1);if(this.towerPlayback?.playing===false)player.pauseVideo();else player.playVideo();this.applyTowerAudio();this.scheduleTowerVerification(face,player);},onStateChange:event=>{if(generation!==this.towerPlayerGeneration)return;if(event.data===YT.PlayerState.PLAYING){this.setTowerScreenStatus(face,'',false);this.scheduleTowerVerification(face,event.target);}},onError:event=>{if(generation!==this.towerPlayerGeneration)return;face.startStatus=`youtube-error-${event.data}`;face.element.dataset.playbackStart=face.startStatus;face.element.title=`${face.side} · requested ${face.startSeconds}s · ${face.startStatus}`;this.setTowerScreenStatus(face,'YOUTUBE LIVE KHÔNG KHẢ DỤNG');console.warn(`[tower:${face.side}] YouTube embed error ${event.data}; requested start ${face.startSeconds}s could not be verified.`);}}});this.towerPlayers.set(face.side,face.player);const iframe=face.player.getIframe?.();if(iframe){iframe.tabIndex=-1;iframe.style.pointerEvents='none';iframe.title=`${face.side} tower live screen`;iframe.style.width='100%';iframe.style.height='100%';iframe.style.border='0';}}
-    }).catch(error=>{if(generation!==this.towerPlayerGeneration)return;for(const face of faces){face.startStatus='youtube-api-unavailable';face.element.dataset.playbackStart=face.startStatus;face.element.title=`${face.side} · YouTube player could not initialize`;this.setTowerScreenStatus(face,'KHÔNG KẾT NỐI ĐƯỢC YOUTUBE');}console.warn('The fixed tower live stream could not initialize:',error);});
-  }
-  scheduleTowerVerification(face,player){if(face.verifyTimer||['verified','fallback-playing','fallback-playback-not-verified'].includes(face.startStatus)||face.startStatus.startsWith('youtube-error'))return;face.verifyTimer=setTimeout(()=>{face.verifyTimer=null;this.verifyTowerStart(face,player);},2200);}
-  beginTowerFallback(face,player){if(face.fallbackAttempted)return;face.fallbackAttempted=true;face.fallbackStartedAt=performance.now();face.startStatus='fallback-starting';face.element.dataset.playbackStart=face.startStatus;face.element.title=`${face.side} · requested ${face.startSeconds}s unavailable · playing from YouTube's available position`;this.setTowerScreenStatus(face,'ĐANG THỬ PHÁT TỪ VỊ TRÍ HIỆN CÓ');console.warn(`[tower:${face.side}] requested ${face.startSeconds}s was unavailable; retrying the same video from its available position.`);try{player.loadVideoById(face.videoId||TOWER_VIDEO_ID);player.mute();player.playVideo();this.applyTowerAudio();}catch(error){console.warn(`[tower:${face.side}] normal-start fallback could not be requested.`,error);}this.scheduleTowerVerification(face,player);}
-  verifyTowerStart(face,player){if(this.towerPlayback?.playing===false)return;if(face.startStatus==='verified'||face.startStatus.startsWith('youtube-error'))return;const current=Number(player.getCurrentTime?.()),duration=Number(player.getDuration?.()),state=player.getPlayerState?.(),now=performance.now();if(face.fallbackAttempted){if(state===YT.PlayerState.PLAYING&&Number.isFinite(current)&&current>=0){face.startStatus='fallback-playing';face.element.dataset.playbackStart=face.startStatus;face.element.title=`${face.side} · timestamp unavailable · video playing from available position`;this.setTowerScreenStatus(face,'',false);console.info(`[tower:${face.side}] fallback playback confirmed at ${current.toFixed(1)}s.`);return;}if(now-face.fallbackStartedAt>=15000){face.startStatus='fallback-playback-not-verified';face.element.dataset.playbackStart=face.startStatus;face.element.title=`${face.side} · playback could not be verified`;this.setTowerScreenStatus(face,'KHÔNG XÁC NHẬN ĐƯỢC PHÁT VIDEO');console.warn(`[tower:${face.side}] normal-start fallback did not reach the playing state.`);return;}this.scheduleTowerVerification(face,player);return;}if(Number.isFinite(current)&&current>0){const difference=Math.abs(current-face.startSeconds-this.towerElapsed());if(difference<=12){face.startStatus='verified';face.element.dataset.playbackStart='verified';face.element.title=`${face.side} · requested ${face.startSeconds}s · verified ${current.toFixed(1)}s`;this.setTowerScreenStatus(face,'',false);console.info(`[tower:${face.side}] requested ${face.startSeconds}s, verified ${current.toFixed(1)}s.`);return;}if(duration>0&&duration<face.startSeconds){this.beginTowerFallback(face,player);return;}if(current>face.startSeconds+this.towerElapsed()+12){this.beginTowerFallback(face,player);return;}}if(now-(face.verificationStartedAt||now)>=15000){this.beginTowerFallback(face,player);return;}this.scheduleTowerVerification(face,player);}
-  destroyTowerPlayers(){this.towerPlayerGeneration++;for(const face of this.towerScreens?.values()||[]){clearTimeout(face.verifyTimer);face.verifyTimer=null;try{face.player?.destroy?.();}catch{}face.player=null;face.playerReady=false;}this.towerPlayers.clear();}  attachCinemaSurface(){if(!this.cinemaScreen||!this.cinemaSurface)return;this.cinemaSurface.style.width=`${this.cinemaScreenWidth*100}px`;this.cinemaSurface.style.height=`${this.cinemaScreenHeight*100}px`;this.cinemaSurface.style.left='0';this.cinemaSurface.style.top='0';this.cinemaSurface.style.visibility='hidden';this.cinemaSurface.style.maskImage='';this.cinemaSurface.style.webkitMaskImage='';this.cinemaSurface._depthOcclusionMask=false;this.cinemaSurface._depthOcclusionBits=null;const object=new CSS3DObject(this.cinemaSurface);object.scale.set(.01,.01,.01);object.position.copy(this.cinemaScreen.position);object.rotation.copy(this.cinemaScreen.rotation);if(!this.cinemaScreen.userData.projectionMaterial)object.position.z+=.012;this.cssScene.add(object);this.cinemaSurfaceObject=object;this.setCssActive(false);}
+
+
+  attachCinemaSurface(){if(!this.cinemaScreen||!this.cinemaSurface)return;this.cinemaSurface.style.width=`${this.cinemaScreenWidth*100}px`;this.cinemaSurface.style.height=`${this.cinemaScreenHeight*100}px`;this.cinemaSurface.style.left='0';this.cinemaSurface.style.top='0';this.cinemaSurface.style.visibility='hidden';this.cinemaSurface.style.maskImage='';this.cinemaSurface.style.webkitMaskImage='';this.cinemaSurface._depthOcclusionMask=false;this.cinemaSurface._depthOcclusionBits=null;const object=new CSS3DObject(this.cinemaSurface);object.scale.set(.01,.01,.01);object.position.copy(this.cinemaScreen.position);object.rotation.copy(this.cinemaScreen.rotation);if(!this.cinemaScreen.userData.projectionMaterial)object.position.z+=.012;this.cssScene.add(object);this.cinemaSurfaceObject=object;this.setCssActive(false);}
   makeCurtainPanel(sign,centerY,z,width,height,centerX=0,fullSpan=false){
     const group=new THREE.Group();
     group.position.set(centerX,centerY,z);group.userData.curtainSide=sign;
@@ -1365,8 +1666,8 @@ export class World3D {
       const footRing=new THREE.Mesh(new THREE.TorusGeometry(.19,.025,6,18),metal);footRing.rotation.x=Math.PI/2;footRing.position.y=.25;stool.add(footRing);
       const seatBase=new THREE.Mesh(new THREE.CylinderGeometry(OUTDOOR_BAR_STOOL_RADIUS,.28,.13,18),dark);seatBase.position.y=.74;stool.add(seatBase);
       const cushion=new THREE.Mesh(new THREE.CylinderGeometry(.29,.29,.08,18),this.mat('#a77b4a'));cushion.position.y=OUTDOOR_BAR_STOOL_TOP-.04;stool.add(cushion);
-      const footrest=new THREE.Group();footrest.rotation.y=-Math.PI/2;stool.add(footrest);
-      this.addSeatFootrest(footrest,0,OUTDOOR_BAR_STOOL_TOP,THIGH_LENGTH-(seatSittingPosition(id,'outdoor').x-x)+.07,metal);
+
+
       stool.traverse(object=>{if(object.isMesh)object.castShadow=true;});this.scene.add(stool);this.seats.push(stool);this.cameraObstacles.push(stool);
       const r=OUTDOOR_BAR_STOOL_RADIUS;this.addSolidBounds(x-r,x+r,z-r,z+r);
     }
@@ -1430,12 +1731,13 @@ export class World3D {
     this.scene.add(floor);
   }
 
-  addWallBaseLighting(runs,washPoints,color,name){
+  addWallBaseLighting(runs,color,name,{flatPerimeter=false}={}){
     const group=new THREE.Group();group.name=name;group.userData.cinemaLightingGroup='wallBase';
     const strips=new THREE.Group();group.add(strips);
-    const led=new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:1.12,roughness:.56});
+    const led=new THREE.MeshStandardMaterial({color:0x000000,metalness:flatPerimeter?0:1,
+      emissive:color,emissiveIntensity:1.12,roughness:.56});
     const glow=new THREE.ShaderMaterial({
-      uniforms:{tint:{value:new THREE.Color(color)},strength:{value:.25}},
+      uniforms:{tint:{value:new THREE.Color(color)},strength:{value:.105}},
       transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
       vertexShader:`varying vec2 surface;void main(){surface=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
       fragmentShader:`uniform vec3 tint;uniform float strength;varying vec2 surface;
@@ -1444,32 +1746,50 @@ export class World3D {
         }`
     });
     const vertices=[],uv=[],indices=[];
-    const wash=(a,b,delta)=>{
+    const wash=(a,b,delta,endDelta=delta)=>{
       const i=vertices.length/3;
-      for(const p of [a,b,b.clone().add(delta),a.clone().add(delta)])vertices.push(p.x,p.y,p.z);
+      for(const p of [a,b,b.clone().add(endDelta),a.clone().add(delta)])vertices.push(p.x,p.y,p.z);
       uv.push(0,0,0,1,1,1,1,0);indices.push(i,i+1,i+2,i,i+2,i+3);
     };
-    for(const {a,b,normal} of runs){
+    const normals=runs.map(({normal:[x,z]})=>new THREE.Vector3(x,0,z));
+    const miter=(i,adjacent)=>normals[i].clone().add(normals[adjacent]??new THREE.Vector3());
+    const inside=[],outside=[];
+    for(const [i,{a,b}] of runs.entries()){
       const start=new THREE.Vector3(...a),end=new THREE.Vector3(...b);
       const dir=end.clone().sub(start).normalize(),height=new THREE.Vector3(0,.095,0);
-      this.addBeam(strips,start.clone().add(height).addScaledVector(dir,-.016),
+      if(flatPerimeter){
+        if(i===0){
+          const cap=start.clone().addScaledVector(dir,-.016);
+          inside.push(cap.clone().addScaledVector(miter(i,i-1),.018));
+          outside.push(cap.addScaledVector(miter(i,i-1),-.018));
+        }
+        const corner=end.clone();
+        if(i===runs.length-1)corner.addScaledVector(dir,.016);
+        inside.push(corner.clone().addScaledVector(miter(i,i+1),.018));
+        outside.push(corner.addScaledVector(miter(i,i+1),-.018));
+      }else this.addBeam(strips,start.clone().add(height).addScaledVector(dir,-.016),
         end.clone().add(height).addScaledVector(dir,.016),.036,led);
       if(start.y!==end.y)continue;
-      const inward=new THREE.Vector3(normal[0],0,normal[1]);
       const floorOffset=new THREE.Vector3(0,.006,0);
-      wash(start.clone().add(floorOffset),end.clone().add(floorOffset),inward.clone().multiplyScalar(.92));
+      const washNormal=point=>{
+        const corner=runs.findIndex((run,j)=>j!==i&&normals[i].dot(normals[j])===0&&
+          [run.a,run.b].some(end=>end.every((coordinate,k)=>Math.abs(point[k]-coordinate)<1e-6)));
+        return miter(i,corner);
+      };
+      const startNormal=flatPerimeter?miter(i,i-1):washNormal(a),endNormal=flatPerimeter?miter(i,i+1):washNormal(b);
+      wash(start.clone().add(floorOffset),end.clone().add(floorOffset),startNormal.multiplyScalar(.92),endNormal.multiplyScalar(.92));
       wash(start,end,new THREE.Vector3(0,.54,0));
     }
-    this.mergeStaticAssembly(strips);
+    if(flatPerimeter){
+      const outline=[...inside,...outside.reverse()].map(point=>new THREE.Vector2(point.x,-point.z));
+      const geometry=new THREE.ExtrudeGeometry(new THREE.Shape(outline),{depth:.036,bevelEnabled:false});
+      const strip=new THREE.Mesh(geometry,led);strip.rotation.x=-Math.PI/2;strip.position.y=.077;strips.add(strip);
+    }else this.mergeStaticAssembly(strips);
     strips.children[0].name='Continuous wall-base LEDs';strips.children[0].castShadow=false;
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
     geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geometry.setIndex(indices);
     const spill=new THREE.Mesh(geometry,glow);spill.name='Wall-base local wash';spill.userData.cinemaHalo=true;group.add(spill);
-    for(const point of washPoints){
-      const light=new THREE.PointLight(color,.55,1.9,2);
-      light.name='Wall-base LED local light';light.position.set(...point);group.add(light);
-    }
     this.scene.add(group);
   }
 
@@ -1477,7 +1797,7 @@ export class World3D {
     const x=indoorWallHalfWidth(roomId)-.036,rear=INDOOR_REAR_WALL_Z-.036;
     const sections=[{start:screenZ+1,end:CINEMA_STAGE_FRONT_Z,y:CINEMA_STAGE_TOP},
       {...treads[0],start:CINEMA_STAGE_FRONT_Z},...treads.slice(1)];
-    const top=sections.at(-1).y,runs=[],points=[];
+    const top=sections.at(-1).y,runs=[];
     for(const side of [-1,1]){
       const normal=[-side,0],wall=side*x;
       const door=roomId===T1_CINEMA_ID?T1_DOORS.find(item=>item.side===side):null;
@@ -1489,11 +1809,9 @@ export class World3D {
           runs.push({a:[wall,sections[i-1].y,start],b:[wall,y,start],normal});
         }
       }
-      for(const z of [-15,-3,7])points.push([side*(x-.26),cinemaFloorHeight(z,roomId,true)+.22,z]);
     }
     runs.push({a:[-x,top,rear],b:[x,top,rear],normal:[0,-1]});
-    points.push([-7,top+.22,rear-.27],[7,top+.22,rear-.27]);
-    this.addWallBaseLighting(runs,points,roomId===T1_CINEMA_ID?'#ff263f':'#ffffff','Indoor wall-base lighting');
+    this.addWallBaseLighting(runs,roomId===T1_CINEMA_ID?'#ff263f':'#ffffff','Indoor wall-base lighting');
   }
 
   addCinemaStage(width, start, front, height, surface, ledColor, topSurface = surface, base = 0) {
@@ -1511,7 +1829,7 @@ export class World3D {
     const faceHeight = height - base;
     ctx.translate(canvas.width/2,0);
     if(this.roomId===T1_CINEMA_ID)ctx.scale(2*INDOOR_WALL_INNER_X/width,1);
-    this.drawDisplayLine(ctx, 'HOMEROUND PARTY', 0, canvas.height * height / (2 * faceHeight),
+    this.drawDisplayLine(ctx, 'HOMEGROUND PARTY', 0, canvas.height * height / (2 * faceHeight),
       53 * height / faceHeight, 800, canvas.width * .8);
     const face = new THREE.MeshBasicMaterial({map: this.displayTexture(canvas)});
     if(this.mode==='cinema')face.userData.cinemaStageFace=true;
@@ -1521,8 +1839,9 @@ export class World3D {
     stage.position.set(0, (height + base) / 2, (start + front) / 2);
     stage.castShadow = stage.receiveShadow = true;
     this.scene.add(stage);
+    const t1=this.roomId===T1_CINEMA_ID;
     const led = this.addBox(this.scene, 0, height - .024, front + .004, width, .026, .018,
-      new THREE.MeshStandardMaterial({color: ledColor, emissive: ledColor, emissiveIntensity: 1.65}));
+      new THREE.MeshStandardMaterial({color:t1?0x000000:ledColor,metalness:t1?1:0,emissive:ledColor,emissiveIntensity:t1?1.12:1.65}));
     led.name = 'Stage edge LED';
     if(this.mode==='cinema')led.material.userData.cinemaLightingGroup='frontStage';
     led.castShadow = false;
@@ -1575,10 +1894,14 @@ export class World3D {
     return {texture,length};
   }
 
-  addSeatFootrest(seat, x, seatTop, frontZ, material) {
+  addSeatFootrest(seat, id, x, seatTop, frontZ, material) {
+    const support=new THREE.Group();
+    support.position.z=FOOTREST_TRAVEL;
+    seat.add(support);
+    this.seatFootrests.set(id,support);
     const top = seatFootrestY(seatTop);
-    this.addBox(seat,x,top-.023,frontZ,.66,.046,SEAT_FOOTREST_DEPTH,material).name = 'Seat footrest';
-    for (const side of [-1,1]) this.addBox(seat,x+side*.25,top-.065,frontZ-Math.sign(frontZ)*.165,.075,.10,.29,material);
+    this.addBox(support,x,top-.023,frontZ,.66,.046,SEAT_FOOTREST_DEPTH,material).name = 'Seat footrest';
+    for (const side of [-1,1]) this.addBox(support,x+side*.25,top-.065,frontZ-Math.sign(frontZ)*.165,.075,.10,.29,material);
   }
 
   addIndoorChair(id, position, rotation = 0, cushion = '#193e5a', backrest = '#214c69') {
@@ -1595,7 +1918,7 @@ export class World3D {
       cup.position.set(x,.91,.12);
       seat.add(cup);
     }
-    this.addSeatFootrest(seat,0,.68,-.49,'#152438');
+    this.addSeatFootrest(seat,id,0,.68,-.49,'#152438');
     seat.userData={seatId:id,kind:'seat',row:id.charCodeAt(0)-65,seatTop:.68};
     this.scene.add(seat);
     this.seats.push(seat);
@@ -1615,11 +1938,13 @@ export class World3D {
   }
 
   addPaneledWallBays(parent,sign,options){
-    const {innerX,minZ,maxZ,bays,height,panel,surround,recess,trim,lampHousing,warmDiffuser,
+    const {innerX,minZ,maxZ,bays,bayEdges,height,reliefCeiling=12,panel,surround,recess,trim,lampHousing,warmDiffuser,
       fixtureName,t1Lamp,door,floorAt=()=>0,obstacles=true}=options;
-    const wallX=inset=>sign*(innerX-inset), bayDepth=(maxZ-minZ)/bays;
+    const wallX=inset=>sign*(innerX-inset), regularDepth=(maxZ-minZ)/bays;
     for(let bay=0;bay<bays;bay++){
-      const z=minZ+(bay+.5)*bayDepth, floor=floorAt(z), heightScale=(height-floor)/12;
+      const start=bayEdges?.[bay]??minZ+bay*regularDepth;
+      const bayDepth=bayEdges?bayEdges[bay+1]-start:regularDepth;
+      const z=start+bayDepth/2, floor=floorAt(z), heightScale=(height-floor)/reliefCeiling;
       const y=local=>floor+local*heightScale;
       const box=(inset,at,w,h,d,material,offset=0)=>{
         const center=z+offset, halfHeight=h*heightScale/2;
@@ -1658,7 +1983,7 @@ export class World3D {
       fixture.rotation.y=-sign*Math.PI/2;
       parent.add(fixture);
       if(t1Lamp){
-        this.addT1WallLamp(fixture,t1Lamp,bay);
+        this.addT1WallLamp(fixture,t1Lamp);
         this.cameraObstacles.push(fixture);
         continue;
       }
@@ -1805,8 +2130,8 @@ export class World3D {
     return null;
   }
 
-  addT1WallLamp(fixture,{metal,opal,frame,shape},index){
-    const halo=t1WallHalo('#ffc864',3.08,1.92,.46);
+  addT1WallLamp(fixture,{metal,opal,frame,shape,wash,localLight}){
+    const halo=wash.clone();
     halo.userData.cinemaHalo=true;
     halo.position.z=.012;
     halo.name='Warm wash on the burgundy wall';
@@ -1823,13 +2148,10 @@ export class World3D {
     front.name='T1 warm yellow opal diffuser';
     fixture.add(housing,front);
     fixture.traverse(part=>{if(part.isMesh)part.castShadow=false;});
-    // Each sconce has a local wall wash. Only a few also light adjacent 3D objects.
-    if(index%3===1){
-      const light=new THREE.PointLight('#ffcd72',4.4,4.4,2);
-      light.position.set(0,-.05,.65);
-      light.userData.performanceOptional=true;
-      fixture.add(light);
-    }
+    const light=localLight.clone();
+    light.position.set(0,-.05,.65);
+    light.userData.performanceOptional=true;
+    fixture.add(light);
   }
 
   addT1RearLogo(rearWall,ceilingHeight,roomWidth){
@@ -2114,7 +2436,8 @@ export class World3D {
     });
     const t1Lamp=t1?{
       metal:this.mat('#21191b',.43),frame:t1LogoGeometry(1.51,.167),shape:t1LogoGeometry(1.39,.125),
-      opal:new THREE.MeshStandardMaterial({color:'#ffedbd',emissive:'#ffc968',emissiveIntensity:1.45,roughness:.34})
+      opal:new THREE.MeshStandardMaterial({color:0x000000,metalness:1,emissive:'#ffc968',emissiveIntensity:1.65,roughness:.34}),
+      wash:t1WallHalo('#ffc864',3.08,1.92,.46),localLight:new THREE.PointLight('#ffcd72',1.1,4.4,2)
     }:null;
     if(t1)this.t1DoorView={pivots:new Map(),states:initialT1DoorStates(),revision:-1,time:Date.now(),receivedAt:performance.now()};
     for(const side of [-1,1]){
@@ -2146,13 +2469,6 @@ export class World3D {
     const stageBackZ = screenZ + CINEMA_STAGE_BACK_OFFSET, stageWidth = innerHalf * 2;
     this.addCinemaStage(stageWidth, stageBackZ, CINEMA_STAGE_FRONT_Z, CINEMA_STAGE_TOP,
       this.mat('#171d2a'), t1?0xff2743:0x32aaff);
-    if(t1)for(const x of [-8,0,8]){
-      const spill=new THREE.PointLight(0xff2743,1.6,2.4,2);
-      spill.name='Red T1 stage strip wash';
-      spill.userData.cinemaLightingGroup='frontStage';
-      spill.position.set(x,.23,CINEMA_STAGE_FRONT_Z+.18);
-      this.scene.add(spill);
-    }
     this.addSolidBounds(-INDOOR_WALL_INNER_X,INDOOR_WALL_INNER_X,stageBackZ,CINEMA_STAGE_FRONT_Z);
     this.cinemaScreenWidth = screenW;
     this.cinemaScreenHeight = screenH;
@@ -2213,9 +2529,9 @@ export class World3D {
     this.addCinemaFloor(stageWidth, treads, this.mat('#1c2430', .8));
     this.addIndoorWallBaseLighting(treads,roomId,screenZ);
     const stepLed=new THREE.MeshStandardMaterial({color:'#ffffff',emissive:'#ffffff',emissiveIntensity:.65});
-    const centerGuide=new THREE.MeshStandardMaterial({color:t1?'#ff5268':'#65c8ff',
+    const centerGuide=new THREE.MeshStandardMaterial({color:0x000000,metalness:1,
       emissive:t1?'#ff1737':'#32aaff',emissiveIntensity:.7});
-    const sideGuide=new THREE.MeshStandardMaterial({color:t1?'#ff5268':'#ffd77d',
+    const sideGuide=new THREE.MeshStandardMaterial({color:0x000000,metalness:1,
       emissive:t1?'#ff1737':'#ffbf55',emissiveIntensity:.35});
     const edgeMarkers=Array.from({length:28},(_,i)=>-INDOOR_WALL_INNER_X+.5+i*(2*INDOOR_WALL_INNER_X-1)/27);
     const wingMarkers=t1?[-1,1].flatMap(side=>[.43,1.38].map(offset=>side*(INDOOR_WALL_INNER_X+offset))):[];
@@ -2223,8 +2539,8 @@ export class World3D {
     for(let row=1;row<10;row++){
       const z=seatPosition(`${String.fromCharCode(65+row)}1`,roomId).z,y=row*.32;
       this.addStairEdgeLights([...edgeMarkers,...wingMarkers],stepWash,stepLed,z-1.12,y,row);
-      this.addStairGuides(aisleCenters.betweenSections,centerGuide,.14,1.72,z,y,row);
-      this.addStairGuides(aisleCenters.sideWalls,sideGuide,.10,1.70,z,y,row);
+      this.addStairGuides(aisleCenters.betweenSections,centerGuide,.14,1.72,z,y);
+      this.addStairGuides(aisleCenters.sideWalls,sideGuide,.10,1.70,z,y);
     }
     const firstZ=seatPosition('A1',roomId).z,lastZ=seatPosition('J1',roomId).z;
     const railMaterial=new THREE.MeshStandardMaterial({color:t1?'#dce0e4':'#91a3b8',roughness:.55,metalness:t1?.19:0});
@@ -2234,9 +2550,9 @@ export class World3D {
     for (const id of SEAT_IDS.filter(id=>!id.startsWith('J'))) {
       const p = seatPosition(id,roomId);
       this.addIndoorChair(id,p,0,cushion,backrest);
-      this.addSolidBounds(p.x-.48,p.x+.48,p.z-INDOOR_SEAT_FRONT_OFFSET,p.z+.68);
+      this.addSolidBounds(p.x-.48,p.x+.48,p.z-.43,p.z+.68);
     }
-    for(let unit=1;unit<=6;unit++){const id=`J${unit}`,left=seatPosition(`${id}L`,roomId),centerX=left.x+.49,w=INDOOR_ROW_J_UNIT_WIDTH,seat=new THREE.Group();seat.position.set(centerX,left.y,left.z);this.addBox(seat,0,.22,0,.48,.45,.42,'#101925');this.addBox(seat,0,.52,0,w-.2,.28,.86,cushion);for(const x of [-.49,.49]){this.addBox(seat,x,.57,0,.92,.32,.78,cushion);this.addBox(seat,x,.84,.34,.92,.84,.24,backrest);this.addBox(seat,x,1.29,.39,.84,.18,.2,backrest);}for(const x of [-w/2+.08,w/2-.08]){this.addBox(seat,x,.68,0,.16,.43,.94,'#101925');const cup=new THREE.Mesh(new THREE.CylinderGeometry(.06,.055,.07,10),this.mat('#8393a5'));cup.position.set(x,.91,.12);seat.add(cup);}for(const x of [-.49,.49])this.addSeatFootrest(seat,x,.73,-.49,'#152438');seat.userData={unitId:id,kind:'double-seat-group',row:9,seatTop:.73};this.scene.add(seat);this.seats.push(seat);this.cameraObstacles.push(seat);this.addSolidBounds(centerX-w/2,centerX+w/2,left.z-INDOOR_SEAT_FRONT_OFFSET,left.z+INDOOR_ROW_J_REAR_OFFSET);}
+    for(let unit=1;unit<=6;unit++){const id=`J${unit}`,left=seatPosition(`${id}L`,roomId),centerX=left.x+.49,w=INDOOR_ROW_J_UNIT_WIDTH,seat=new THREE.Group();seat.position.set(centerX,left.y,left.z);this.addBox(seat,0,.22,0,.48,.45,.42,'#101925');this.addBox(seat,0,.52,0,w-.2,.28,.86,cushion);for(const x of [-.49,.49]){this.addBox(seat,x,.57,0,.92,.32,.78,cushion);this.addBox(seat,x,.84,.34,.92,.84,.24,backrest);this.addBox(seat,x,1.29,.39,.84,.18,.2,backrest);}for(const x of [-w/2+.08,w/2-.08]){this.addBox(seat,x,.68,0,.16,.43,.94,'#101925');const cup=new THREE.Mesh(new THREE.CylinderGeometry(.06,.055,.07,10),this.mat('#8393a5'));cup.position.set(x,.91,.12);seat.add(cup);}this.addSeatFootrest(seat,id+'L',-.49,.73,-.49,'#152438');this.addSeatFootrest(seat,id+'R',.49,.73,-.49,'#152438');seat.userData={unitId:id,kind:'double-seat-group',row:9,seatTop:.73};this.scene.add(seat);this.seats.push(seat);this.cameraObstacles.push(seat);this.addSolidBounds(centerX-w/2,centerX+w/2,left.z-.43,left.z+INDOOR_ROW_J_REAR_OFFSET);}
     if(t1){
       this.scene.add(makeT1Towels(this.seats));
       this.icu=new IcuView(this,(avatar,pose)=>applyAvatarAction(avatar,pose,1,ACTION_LEG_RIG),ACTION_LEG_RIG);
@@ -2286,17 +2602,11 @@ export class World3D {
       this.scene.add(light);
     }
   }
-  addStairGuides(centers,material,width,length,z,y,row){
+  addStairGuides(centers,material,width,length,z,y){
     material.userData.cinemaLightingGroup='stairGuides';
     for(const x of centers){
-      this.addBox(this.scene,x,y+.016,z,width,.025,length,material).name='Longitudinal stair guidance';
-      if(row===2||row===7){
-        const light=new THREE.PointLight(material.emissive,.9,4.5,2);
-        light.name='Stair guidance wash';
-        light.userData.cinemaLightingGroup='stairGuides';
-        light.position.set(x,y+.28,z);
-        this.scene.add(light);
-      }
+      const strip=this.addBox(this.scene,x,y+.016,z,width,.025,length,material);
+      strip.name='Longitudinal stair guidance';strip.castShadow=false;
     }
   }
   addOutdoorTruss(screenTop, screenWidth, screenZ, steel) {
@@ -2488,7 +2798,7 @@ export class World3D {
     this.roomId='outdoor';this.mode='cinema';this.clearWorld();this.boxGeometryCache=new Map();this.cinemaCurtains=[];this.cinemaWallLights=[];this.cinemaCeilingLights=[];this.cinemaMood=0;this.scene.background=new THREE.Color('#030810');this.scene.fog=new THREE.Fog('#0a1116',58,142);
     const screenZ=OUTDOOR_SCREEN_Z,deckStart=OUTDOOR_DECK_START,deckEnd=OUTDOOR_DECK_END,deckWidth=OUTDOOR_FLOOR_WIDTH;
     const layout=effectsLayout('outdoor');
-    const poleX=OUTDOOR_FLOOR_HALF_WIDTH+1.25,poleZ=[deckStart+1,2.5,11,20,deckEnd-1];
+    const poleX=OUTDOOR_FLOOR_HALF_WIDTH+1.25,poleZ=Array.from({length:5},(_,i)=>deckStart+1+i*(deckEnd-deckStart-2)/4);
     for(const light of this.scene.children.filter(object=>object.isLight))light.userData.cinemaLightingGroup='outdoorEnvironment';
     const soilCanvas=document.createElement('canvas');soilCanvas.width=soilCanvas.height=256;const soilCtx=soilCanvas.getContext('2d');soilCtx.fillStyle='#182019';soilCtx.fillRect(0,0,256,256);for(let i=0;i<2200;i++){const x=(i*73)%256,y=(i*151)%256,r=.5+(i%5)*.35;soilCtx.fillStyle=i%4?'rgba(5,12,8,.32)':'rgba(87,105,76,.16)';soilCtx.beginPath();soilCtx.ellipse(x,y,r*1.8,r,((i*17)%180)*Math.PI/180,0,Math.PI*2);soilCtx.fill();}const soilTexture=new THREE.CanvasTexture(soilCanvas);soilTexture.wrapS=soilTexture.wrapT=THREE.RepeatWrapping;soilTexture.repeat.set(18,16);soilTexture.colorSpace=THREE.SRGBColorSpace;const terrainGeo=new THREE.PlaneGeometry(160,150,56,52),terrainPos=terrainGeo.attributes.position;for(let i=0;i<terrainPos.count;i++){const x=terrainPos.getX(i),y=terrainPos.getY(i);terrainPos.setZ(i,Math.sin(x*.37)*.09+Math.cos(y*.29)*.08+Math.sin((x+y)*.19)*.045);}terrainGeo.computeVertexNormals();const terrainColors=[], tint=new THREE.Color(), near=new THREE.Color('#ffffff'), far=new THREE.Color('#080f0b');
     for(let i=0;i<terrainPos.count;i++){
@@ -2571,12 +2881,12 @@ export class World3D {
     this.addCinemaFloor(deckWidth, treads, new THREE.MeshStandardMaterial({map:woodTexture, roughness:.82}), true);
     const dummy = new THREE.Object3D();
     const aisleCenters = outdoorAisleCenters();
-    const stepLight = new THREE.MeshStandardMaterial({color:'#ffd77d', emissive:'#ffbf55', emissiveIntensity:.35});
+    const stepLight = new THREE.MeshStandardMaterial({color:0x000000,metalness:1,emissive:'#ffbf55',emissiveIntensity:.35});
     const edgeLight=new THREE.MeshStandardMaterial({color:'#ffdca8',emissive:'#ffbf55',emissiveIntensity:.55});
     const edgeMarkers=[...aisleCenters.betweenSections,...aisleCenters.sideWalls];
     for (let row = 1; row < 10; row++) {
       const {z, y} = seatPosition(String.fromCharCode(65 + row) + '1', 'outdoor');
-      this.addStairGuides(edgeMarkers,stepLight,.1,1.7,z,y,row);
+      this.addStairGuides(edgeMarkers,stepLight,.1,1.7,z,y);
       this.addStairEdgeLights(edgeMarkers,aisleCenters.betweenSections,edgeLight,treads[row].start+.04,treads[row].y,row);
     }
     // The enlarged projection matches the full seating span and stays 16:9.
@@ -2646,15 +2956,15 @@ export class World3D {
         for(const y of [.9,1.12,1.34])this.addBox(seat,0,y,backZ,w,.11,.09,seatWood);for(const x of [-w*.54,w*.54]){this.addBox(seat,x,.98,backZ,.08,.8,.1,seatWood);}
         for(const x of [-w*.62,w*.62]){this.addBox(seat,x,.79,0,.09,.1,.82,seatWood);this.addBox(seat,x,.65,.1,.09,.38,.09,seatWood);}
       }
-      this.addSeatFootrest(seat,0,.75,-.435,seatDark);
-      seat.userData={seatId:id,kind:'seat',row,seatTop:.75};seat.traverse(object=>{if(object.isMesh)object.castShadow=false;});this.scene.add(seat);this.seats.push(seat);const cameraBlocker=new THREE.Mesh(this.cameraProxyGeometry,this.cameraProxyMaterial);cameraBlocker.position.set(p.x,p.y+.78,p.z+.12);cameraBlocker.userData.seatId=id;cameraBlocker.updateMatrix();cameraBlocker.matrixWorld.copy(cameraBlocker.matrix);this.cameraObstacles.push(cameraBlocker);this.addSolidBounds(p.x-OUTDOOR_SEAT_EDGE_X,p.x+OUTDOOR_SEAT_EDGE_X,p.z-OUTDOOR_SEAT_FRONT_OFFSET,p.z+.52);
+
+      seat.userData={seatId:id,kind:'seat',row,seatTop:.75};seat.traverse(object=>{if(object.isMesh)object.castShadow=false;});this.scene.add(seat);this.seats.push(seat);const cameraBlocker=new THREE.Mesh(this.cameraProxyGeometry,this.cameraProxyMaterial);cameraBlocker.position.set(p.x,p.y+.78,p.z+.12);cameraBlocker.userData.seatId=id;cameraBlocker.updateMatrix();cameraBlocker.matrixWorld.copy(cameraBlocker.matrix);this.cameraObstacles.push(cameraBlocker);this.addSolidBounds(p.x-OUTDOOR_SEAT_EDGE_X,p.x+OUTDOOR_SEAT_EDGE_X,p.z-.43,p.z+.52);
     }
     for(let unit=1;unit<=6;unit++){const id=`J${unit}`,left=seatPosition(`${id}L`,'outdoor'),centerX=left.x+.49,seat=new THREE.Group(),w=OUTDOOR_ROW_J_UNIT_WIDTH,backZ=.34;seat.position.set(centerX,left.y,left.z);
         for(const x of [-.72,.72])for(const z of [-.27,.27])this.addBox(seat,x,.29,z,.085,.58,.085,seatDark);
         this.addBox(seat,0,.56,0,w,.13,.76,seatWood);
         for(const x of [-.48,.48]){this.addBox(seat,x,.67,0,.92,.16,.67,cushion);for(const y of [.9,1.12,1.34])this.addBox(seat,x,y,backZ,.92,.11,.09,seatWood);this.addBox(seat,x,.98,backZ,.08,.8,.1,seatWood);}
         for(const x of [-w/2+.04,w/2-.04]){this.addBox(seat,x,.79,0,.1,.1,.82,seatWood);this.addBox(seat,x,.65,.1,.1,.38,.09,seatWood);}
-        for(const x of [-.49,.49])this.addSeatFootrest(seat,x,.75,-.435,seatDark);
+
         seat.userData={unitId:id,kind:'double-seat-group',row:9,seatTop:.75};seat.traverse(object=>{if(object.isMesh)object.castShadow=false;});this.scene.add(seat);this.seats.push(seat);const cameraBlocker=new THREE.Mesh(this.cameraProxyGeometry,this.cameraProxyMaterial);cameraBlocker.position.set(centerX,left.y+.78,left.z+.12);cameraBlocker.userData.unitId=id;cameraBlocker.updateMatrix();cameraBlocker.matrixWorld.copy(cameraBlocker.matrix);this.cameraObstacles.push(cameraBlocker);this.addSolidBounds(centerX-w/2,centerX+w/2,left.z-OUTDOOR_SEAT_FRONT_OFFSET,left.z+.52);
     }
     const tableTopGeo=new THREE.BoxGeometry(.42,.075,.38),tableLegGeo=new THREE.CylinderGeometry(.045,.055,.48,8),topMat=this.mat('#9b7448'),legMat=this.mat('#49341f');const tablePositions=[];
@@ -2822,7 +3132,7 @@ export class World3D {
   }
   addRemote(p){if(this.remote.has(p.id))return;const a=this.createAvatar(p.id,p.name,p.color,false);a.position.set(p.x||0,p.y||0,p.z||0);a.userData.target.set(p.x||0,p.y||0,p.z||0);}
   removeRemote(id){const a=this.remote.get(id);if(a){this.setAvatarEventGear(a);disposeAvatarTextures(a);this.scene.remove(a);this.remote.delete(id);}}
-  setRemotePosition(p){const a=this.remote.get(p.id);if(!a)return;this.syncPosture(a,p);a.userData.target.set(p.x,p.y||0,p.z);a.userData.rotation=p.rotation||0;if(typeof p.seatAction==='boolean')a.userData.seatAction=p.seatAction;if(Object.hasOwn(p,'eventGear'))this.setAvatarEventGear(a,p.eventGear);if(Object.hasOwn(p,'wheelchairId'))this.setAvatarWheelchair(a,p.wheelchairId);const seat=this.seatModel(p.seatId),seatTop=a.userData.wheelchairId?CHAIR_SEAT_TOP:seat?.userData.seatTop ?? (p.sitSpot ? PLAZA_BENCH_SEAT_Y : undefined);if(Object.hasOwn(p,'seated')||Object.hasOwn(p,'sitSpot'))this.setAvatarSeated(a,!!p.seated||!!p.sitSpot,seatTop);if(p.emote?.emote)this.playEmote(p.id,p.emote);}
+  setRemotePosition(p){const a=this.remote.get(p.id);if(!a)return;this.syncPosture(a,p);a.userData.target.set(p.x,p.y||0,p.z);a.userData.rotation=p.rotation||0;a.userData.walkHeadYaw=p.headYaw??0;a.userData.walkHeadPitch=p.headPitch??0;if(typeof p.seatAction==='boolean')a.userData.seatAction=p.seatAction;if(Object.hasOwn(p,'eventGear'))this.setAvatarEventGear(a,p.eventGear);if(Object.hasOwn(p,'wheelchairId'))this.setAvatarWheelchair(a,p.wheelchairId);const seat=this.seatModel(p.seatId),seatTop=a.userData.wheelchairId?CHAIR_SEAT_TOP:seat?.userData.seatTop ?? (p.sitSpot ? PLAZA_BENCH_SEAT_Y : undefined);if(Object.hasOwn(p,'seated')||Object.hasOwn(p,'sitSpot'))this.setAvatarSeated(a,!!p.seated||!!p.sitSpot,seatTop);if(p.emote?.emote)this.playEmote(p.id,p.emote);}
   setAvatarName(a,name){if(!a)return;const displayName=String(name||'Khách').trim().slice(0,20)||'Khách';
     const u = a.userData;
     if (displayName === u.name) return;
@@ -3095,7 +3405,10 @@ export class World3D {
     }
   }
   nearestBench(maxDistance=2.8){if(!this.local)return null;let found=null,best=maxDistance;for(const b of this.benches){const d=Math.hypot(this.local.position.x-b.x,this.local.position.z-b.z);const owner=this.benchOwners?.[b.id];if(d<best&&(!owner||owner===this.local.userData.id)){best=d;found=b.id;}}return found;}
-  nearTicket(maxDistance=5){return !!this.local&&!!this.ticket&&Math.hypot(this.local.position.x-this.ticket.position.x,this.local.position.z-this.ticket.position.z)<maxDistance;}
+  nearTicket(maxDistance=5){
+    return !!this.local&&!!this.ticket&&
+      Math.hypot(this.local.position.x-this.ticket.position.x,this.local.position.z-this.ticket.position.z)<maxDistance;
+  }
   nearestSeat(maxDistance = 2.2) {
     if (!this.local) return null;
     let closest = null, best = maxDistance;
@@ -3113,8 +3426,26 @@ export class World3D {
     }
     return closest;
   }
-  getLocalPosition(){return this.local?{x:this.local.position.x,y:this.local.position.y,z:this.local.position.z,rotation:this.local.userData.rotation||0}:null;}
-  zoom(direction){this.cameraDistanceTarget=THREE.MathUtils.clamp((this.cameraDistanceTarget||this.cameraDistance)-direction*1.2,5,this.mode==='plaza'?PLAZA_MAX_CAMERA_DISTANCE:17);}
+  getLocalPosition(){
+    if(!this.local)return null;
+    const {position,userData}=this.local;
+    const yaw=userData.rotation||0;
+    const looking=this.cameraMode==='first'&&!this.localSeat&&!this.localBench&&!userData.wheelchairId&&!this.blocksStandingMovement();
+    const view=this.firstPersonHeading??this.local.rotation.y+(this.cameraYaw??0);
+    return {x:position.x,y:position.y,z:position.z,rotation:yaw,
+      headYaw:looking?THREE.MathUtils.clamp(shortestAngleDelta(yaw,view),-.85,.85):0,
+      headPitch:looking?THREE.MathUtils.clamp(this.cameraPitch??0,-.48,.60):0};
+  }
+  zoom(direction){
+    if(this.cameraMode==='first'||!direction)return;
+    if(this.cameraMode==='wide'){
+      this.wideFov=THREE.MathUtils.clamp((this.wideFov||90)-direction*1.5,28,110);
+      this.applyWideCameraFov();return;
+    }
+    const gathering=this.mode==='gathering',min=gathering?1.5:MIN_ORBIT_DISTANCE;
+    const max=this.mode==='plaza'?PLAZA_MAX_CAMERA_DISTANCE:gathering?GATHERING_MAX_CAMERA_DISTANCE:17;
+    this.cameraDistanceTarget=THREE.MathUtils.clamp((this.cameraDistanceTarget||this.cameraDistance)-direction*.8,min,max);
+  }
   setLocalFirstPersonHidden(hidden) {
     if (this.local) this.local.userData.viewDetails.visible = !hidden;
   }
@@ -3188,6 +3519,7 @@ export class World3D {
   }
 
   cameraPreset(name){
+    this.cancelTouchCamera();this.plazaTouchLook=null;
     const position=this.local?.position,inside=this.icu&&position&&inIcu(position.x,position.z);
     if(inside&&name==='screen'){this.focusIcuTv();return;}
     if(this.icu?.focus)this.icu.focus=null;
@@ -3411,16 +3743,36 @@ export class World3D {
     }
     if (Number.isFinite(seatTop)) state.sitHipShift = seatTop + SEATED_HIP_ABOVE_CUSHION - STANDING_HIP_Y;
   }
-  setSeatOccupancy(seats, benches){this.seatOwners=seats||{};this.benchOwners=benches||{};}
+  setSeatOccupancy(seats, benches, footrests={}){
+    this.seatOwners=seats||{};this.benchOwners=benches||{};
+    for(const [id,track] of Object.entries(footrests)){
+      const previous=this.footrestTracks[id];
+      if(this.seatFootrests.has(id)&&(!previous||previous.at!==track.at||previous.extended!==track.extended))this.movingFootrests.add(id);
+    }
+    this.footrestTracks=footrests;
+  }
+  updateSeatFootrests(now){
+    if(!this.movingFootrests.size)return;
+    const time=this.postureTime(now);
+    for(const id of this.movingFootrests){
+      const track=this.footrestTracks[id];
+      this.seatFootrests.get(id).position.z=FOOTREST_TRAVEL*(1-footrestAmount(track,time));
+      if(time>=track.at+FOOTREST_DURATION)this.movingFootrests.delete(id);
+    }
+  }
   syncCinemaEffects(state){this.cinemaEffects?.sync(state);}
   chooseSpotlightTarget(callback){
     this.spotlightPick=callback;
     this.renderer.domElement.classList.toggle('spotlight-targeting',!!callback);
   }
-  setMode(mode,roomId,spawn){this.localBench=null;this.resetControls();this.cameraPresetName='third';if(mode==='plaza')this.makePlaza();else if(mode==='gathering')this.makeGatheringRoom(spawn);else this.makeCinema(roomId);this.applySceneGraphicsQuality();}
-  pick(e){const rect=this.renderer.domElement.getBoundingClientRect(),mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1),ray=new THREE.Raycaster();ray.setFromCamera(mouse,this.camera);if(this.spotlightPick){this.spotlightPick(this.cinemaEffects?.pick(ray.ray));return;}for(const hit of ray.intersectObjects(this.scene.children,true)){let o=hit.object;while(o&&!o.userData.kind&&!o.userData.icuBoard)o=o.parent;if(o?.userData.kind==='rules-book'){
-      o.userData.open=true;this.onRules?.();return;
-    }if(o?.userData.icuBoard){this.onIcuBoard?.(o.userData.icuBoard);return;}if(o?.userData.kind==='oxygen-cylinder'){this.onOxygen?.(o.userData.oxygenId);return;}if(o?.userData.kind==='event-chair'){this.onEventChair?.(o.userData.wheelchairId);return;}if(o?.userData.kind==='seat'){this.onSeat?.(o.userData.seatId);return;}if(o?.userData.kind==='double-seat-group'){const localPoint=o.worldToLocal(hit.point.clone()),side=localPoint.x<0?'L':'R';this.onSeat?.(`${o.userData.unitId}${side}`);return;}if(this.ticket&&this.mode==='plaza'&&o===this.ticket){this.onTicket?.();return;}}}
+  setMode(mode,roomId,spawn){this.localBench=null;this.resetControls();this.plazaTouchLook=null;this.cameraPresetName='third';if(mode==='plaza')this.makePlaza();else if(mode==='gathering')this.makeGatheringRoom(spawn);else this.makeCinema(roomId);this.applySceneGraphicsQuality();}
+  pick(e){const rect=this.renderer.domElement.getBoundingClientRect(),mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1),ray=new THREE.Raycaster();ray.setFromCamera(mouse,this.camera);if(this.spotlightPick){this.spotlightPick(this.cinemaEffects?.pick(ray.ray));return true;}for(const hit of ray.intersectObjects(this.scene.children,true)){let o=hit.object;while(o&&!o.userData.kind&&!o.userData.icuBoard&&!o.userData.icuSupply)o=o.parent;
+    if(o?.userData.icuSupply&&this.local&&inIcu(this.local.position.x,this.local.position.z)){
+      this.onIcuSupply?.(o.userData.icuSupply);return true;
+    }
+    if(o?.userData.kind==='rules-book'){
+      o.userData.open=true;this.onRules?.();return true;
+    }if(o?.userData.icuBoard){this.onIcuBoard?.(o.userData.icuBoard);return true;}if(o?.userData.kind==='oxygen-cylinder'){this.onOxygen?.(o.userData.oxygenId);return true;}if(o?.userData.kind==='event-chair'){this.onEventChair?.(o.userData.wheelchairId);return true;}if(o?.userData.kind==='seat'){this.onSeat?.(o.userData.seatId);return true;}if(o?.userData.kind==='double-seat-group'){const localPoint=o.worldToLocal(hit.point.clone()),side=localPoint.x<0?'L':'R';this.onSeat?.(`${o.userData.unitId}${side}`);return true;}if(this.ticket&&this.mode==='plaza'&&o===this.ticket){this.onTicket?.();return true;}}return false;}
   resize(){this.camera.aspect=innerWidth/innerHeight;if(this.cameraMode==='wide')this.applyWideCameraFov();else if(this.cameraPresetName==='seats'&&this.mode==='cinema')this.frameCinemaSeats();else this.camera.updateProjectionMatrix();this.renderer.setSize(innerWidth,innerHeight);this.cssRenderer.setSize(innerWidth,innerHeight);this.preview?.onResize();}
   walkToSeat(id,onArrive){
     const goal=seatApproachPosition(id,this.roomId);
@@ -3480,6 +3832,10 @@ export class World3D {
       this.pointer.pitch = Math.atan2(direction.y, Math.hypot(direction.x,direction.z));
       this.seatLookPending = false;
     }
+    if(this.cameraMode==='first'&&this.firstPersonHeading!==undefined){
+      this.firstPersonHeading+=shortestAngleDelta(this.firstPersonOrbitYaw??this.cameraYaw,this.pointer.yaw);
+    }else if(this.cameraMode!=='first')this.firstPersonHeading=undefined;
+    this.firstPersonOrbitYaw=this.pointer.yaw;
     this.cameraYaw = THREE.MathUtils.damp(this.cameraYaw, this.pointer.yaw, 9, dt);
     this.cameraPitch = THREE.MathUtils.damp(this.cameraPitch, this.pointer.pitch, 9, dt);
   }
@@ -3508,6 +3864,13 @@ export class World3D {
     const centerFloor = onSteps ? this.groundHeight(avatar.position.x, avatar.position.z) : 0;
     const facingZ = Math.cos(avatar.rotation.y);
     const sidewaysZ = -Math.sin(avatar.rotation.y);
+    if(distance>.001){
+      const direction=((dx*-sidewaysZ+dz*facingZ)/distance);
+      const lateral=(dx*facingZ+dz*sidewaysZ)/distance;
+      u.gaitForward=THREE.MathUtils.damp(u.gaitForward??1,direction,15,dt);
+      u.gaitSide=THREE.MathUtils.damp(u.gaitSide??0,lateral,15,dt);
+    }
+    const stepForward=u.gaitForward??1,stepSide=(u.gaitSide??0)*.65;
     const treadAt = (offset, side = 0) => onSteps
       ? this.groundHeight(avatar.position.x - sidewaysZ * offset + facingZ * side,
         avatar.position.z + facingZ * offset + sidewaysZ * side, true) : 0;
@@ -3519,21 +3882,24 @@ export class World3D {
       const phase = (u.walkPhase + i * .5) % 1;
       const swing = Math.max(0, (phase - stance) / (1 - stance));
       foot.travel = phase < stance ? 1 - 2 * phase / stance : -Math.cos(Math.PI * swing);
-      foot.z = reach * foot.travel;
+      foot.z = reach * foot.travel * stepForward;
       const side = u.legs[i].position.x;
-      const floor = treadAt(foot.z, side);
+      const lateral=reach*foot.travel*stepSide;
+      foot.x=Math.sign(side)*Math.max(.072,Math.sign(side)*(side+lateral))-side;
+      const floor = treadAt(foot.z, side+foot.x);
       let height = floor;
       if (swing > 0) {
         // Predict the two treads using distance left in this swing. Lift early
         // on ascent and keep the foot up until late in a descending step.
-        const start = treadAt(-reach - stride * (phase - stance), side);
-        const end = treadAt(reach + stride * (1 - phase), side);
+        const from=-reach-stride*(phase-stance),to=reach+stride*(1-phase);
+        const start = treadAt(from*stepForward,side+from*stepSide);
+        const end = treadAt(to*stepForward,side+to*stepSide);
         const t = end > start ? 1 - (1 - swing) ** 3 : swing ** 3;
         height = floor + blend * Math.max(0, THREE.MathUtils.lerp(start, end, t) - floor)
           + (.055 + .25 * Math.abs(end - start)) * Math.sin(Math.PI * swing) * blend;
       }
       foot.height = height - centerFloor;
-      const maxDrop = Math.sqrt(LEG_LENGTH ** 2 - foot.z ** 2);
+      const maxDrop = Math.sqrt(LEG_LENGTH ** 2 - foot.z ** 2 - foot.x ** 2);
       bob = Math.min(bob, maxDrop - neutralDrop + foot.height);
     }
     const chestFade=u.chest?.active?smoothPose((this.postureTime(now)-u.chest.startedAt)/260):
@@ -3549,19 +3915,21 @@ export class World3D {
       if (u.seatOffset.lengthSq() < .000001) u.seatOffset = null;
     }
     for (let i = 0; i < u.footTargets.length; i++) {
-      const {z: footZ, height, travel} = u.footTargets[i];
+      const {x: footX,z: footZ, height, travel} = u.footTargets[i];
       // Solve the foot target using the same lengths as the mesh pivots.
       const drop = neutralDrop + bob - height;
-      const length = THREE.MathUtils.clamp(Math.hypot(drop, footZ), Math.abs(THIGH_LENGTH - SHIN_LENGTH) + .001, LEG_LENGTH);
+      const length = THREE.MathUtils.clamp(Math.hypot(drop, footZ,footX), Math.abs(THIGH_LENGTH - SHIN_LENGTH) + .001, LEG_LENGTH);
       const hipCos = (THIGH_LENGTH ** 2 + length ** 2 - SHIN_LENGTH ** 2) / (2 * THIGH_LENGTH * length);
       const kneeCos = (length ** 2 - THIGH_LENGTH ** 2 - SHIN_LENGTH ** 2) / (2 * THIGH_LENGTH * SHIN_LENGTH);
       const thigh = -Math.atan2(footZ, drop) - Math.acos(THREE.MathUtils.clamp(hipCos, -1, 1));
       const knee = Math.acos(THREE.MathUtils.clamp(kneeCos, -1, 1));
-      const legAngle = THREE.MathUtils.lerp(thigh, -Math.PI/2, sit);
-      const kneeAngle = THREE.MathUtils.lerp(knee, Math.PI/2, sit);
-      u.legs[i].rotation.set(legAngle,0,0);
+      const outdoorSeat=this.roomId==='outdoor'&&sit>0;
+      const legAngle = THREE.MathUtils.lerp(thigh, outdoorSeat?-1.18:-Math.PI/2, sit);
+      const kneeAngle = THREE.MathUtils.lerp(knee, outdoorSeat?1.06:Math.PI/2, sit);
+      const legRoll=Math.atan2(footX,Math.max(.25,drop))*(1-sit);
+      u.legs[i].rotation.set(legAngle,0,legRoll);
       u.knees[i].rotation.set(kneeAngle,0,0);
-      u.ankles[i].rotation.set(-(legAngle + kneeAngle),0,0);
+      u.ankles[i].rotation.set(-(legAngle + kneeAngle),0,-legRoll);
       u.arms[i].position.x = Math.sign(u.arms[i].position.x) * (.37 - .075 * sit);
       u.arms[i].rotation.x = THREE.MathUtils.lerp(travel * blend * .34, -.22, sit);
     }
@@ -3570,6 +3938,14 @@ export class World3D {
     if (u.skirtRig.visible) {
       for (const part of u.skirtRig.children) part.morphTargetInfluences[0] = sit;
     }
+    if(u.walkHeadApplied){u.head.parent.rotation.x=0;u.head.parent.rotation.y=0;u.walkHeadApplied=false;}
+    if(!u.seated&&!u.action&&!u.wheelchairId&&(Math.abs(u.walkHeadYaw??0)>.001||Math.abs(u.walkHeadPitch??0)>.001)){
+      u.renderedWalkHeadYaw=THREE.MathUtils.damp(u.renderedWalkHeadYaw??0,u.walkHeadYaw??0,12,dt);
+      u.renderedWalkHeadPitch=THREE.MathUtils.damp(u.renderedWalkHeadPitch??0,u.walkHeadPitch??0,12,dt);
+      u.head.parent.rotation.y=u.renderedWalkHeadYaw;
+      u.head.parent.rotation.x=-u.renderedWalkHeadPitch;
+      u.walkHeadApplied=true;
+    }else u.renderedWalkHeadYaw=u.renderedWalkHeadPitch=0;
     this.updateAvatarAction(avatar,now);
     this.posePosture(avatar,dx,dz,dt,now);
     if(u.icuPose)u.head.parent.rotation.z=0;
@@ -3584,7 +3960,7 @@ export class World3D {
     this.updateEventChairs(now,dt);
     const startX = this.local?.position.x, startZ = this.local?.position.z;
     if(this.local&&postureTarget(this.local.userData.posture)==="prone"&&!postureBusy(this.local.userData.posture,this.postureTime(now))&&oxygenCanMove(this.oxygen?.owned(this.local.userData.id)))this.moveProne(dt);
-    if(this.local&&!this.blocksStandingMovement()&&!this.localSeat&&!this.localBench&&!this.seatAction&&oxygenCanMove(this.oxygen?.owned(this.local.userData.id))&&!this.local.userData.wheelchairId&&!isT1Action(this.local.userData.action?.kind)){const movement=this.getMovementInput();let forward=0;const wasd=movement?.cameraRelative;if(wasd){this.sTurnRequested=false;this.turnAround=null;this.seatPath=null;this.local.userData.rotation=movement.heading;forward=1;}else if(this.sTurnRequested){this.interruptAvatarAction(this.local);const from=this.local.userData.rotation??this.local.rotation.y;this.turnAround={from,to:from+Math.PI,elapsed:0,duration:.42};this.sTurnRequested=false;this.seatPath=null;}if(!wasd&&this.turnAround){const turn=this.turnAround;turn.elapsed+=dt;const t=Math.min(1,turn.elapsed/turn.duration),eased=t*t*(3-2*t),angle=turn.from+shortestAngleDelta(turn.from,turn.to)*eased;this.local.userData.rotation=angle;this.local.rotation.y=angle;if(t>=1){this.local.userData.rotation=turn.to;this.local.rotation.y=turn.to;this.turnAround=null;}}else if(movement){this.local.userData.rotation=movement.heading;forward=1;}if(forward){this.seatPath=null;this.interruptAvatarAction(this.local);}if(this.seatPath){const path=this.seatPath;while(path.points.length){const q=path.points[0],dx=q.x-this.local.position.x,dz=q.z-this.local.position.z,d=Math.hypot(dx,dz);if(d<(path.points.length===1?path.arrivalRadius??.13:.13)){path.points.shift();continue;}const step=Math.min(d,(path.points.length === 1 ? Math.min(4.3, Math.sqrt(20*d)) : 4.3)*dt);this.moveWithCollision(dx/d*step,dz/d*step);this.local.userData.rotation=Math.atan2(dx,dz);break;}if(!path.points.length){this.seatPath=null;path.onArrive?.();}}else if(!this.turnAround&&forward){const heading=this.local.userData.rotation??this.local.rotation.y,{x:dx,z:dz}=walkVector(heading,forward);const speed=movement?.fast?9:6;this.moveWithCollision(dx*speed*dt,dz*speed*dt);const outdoor=this.roomId==='outdoor',xb=this.mode==='plaza'?PLAZA_INTERACTIVE_HALF:this.mode==='gathering'?GATHERING_BOUNDS.maxX:outdoor?OUTDOOR_FLOOR_HALF_WIDTH:this.roomId===T1_CINEMA_ID?ICU_BOUNDS.maxX-.31:15,xMin=this.mode==='plaza'?-PLAZA_INTERACTIVE_HALF:outdoor?OUTDOOR_WORLD_MIN_X:-xb,zb=this.mode==='plaza'?PLAZA_FRONT_BOUNDARY:this.mode==='gathering'?GATHERING_BOUNDS.maxZ:outdoor?OUTDOOR_DECK_END:36;this.local.position.x=THREE.MathUtils.clamp(this.local.position.x,xMin,xb);this.local.position.z=THREE.MathUtils.clamp(this.local.position.z,this.mode==='plaza'?PLAZA_REAR_WALK_LIMIT:this.mode==='gathering'?GATHERING_BOUNDS.minZ:outdoor?-14:-22,zb);if(this.mode!=='plaza')this.local.position.y=this.groundHeight(this.local.position.x,this.local.position.z);this.local.userData.rotation=heading;}if(this.mode!=='plaza'&&!this.localSeat)this.local.position.y=this.groundHeight(this.local.position.x,this.local.position.z);const jump=this.local.userData.action;
+    if(this.local&&!this.blocksStandingMovement()&&!this.localSeat&&!this.localBench&&!this.seatAction&&oxygenCanMove(this.oxygen?.owned(this.local.userData.id))&&!this.local.userData.wheelchairId&&!isT1Action(this.local.userData.action?.kind)){const movement=this.getMovementInput();let forward=0;const wasd=movement?.cameraRelative;if(wasd){if(movement.facing!==undefined)this.firstPersonHeading=movement.facing;this.sTurnRequested=false;this.turnAround=null;this.seatPath=null;this.local.userData.rotation=movement.facing??movement.heading;forward=1;}else if(this.sTurnRequested){this.interruptAvatarAction(this.local);const from=this.local.userData.rotation??this.local.rotation.y;this.turnAround={from,to:from+Math.PI,elapsed:0,duration:.42};this.sTurnRequested=false;this.seatPath=null;}if(!wasd&&this.turnAround){const turn=this.turnAround;turn.elapsed+=dt;const t=Math.min(1,turn.elapsed/turn.duration),eased=t*t*(3-2*t),angle=turn.from+shortestAngleDelta(turn.from,turn.to)*eased;this.local.userData.rotation=angle;this.local.rotation.y=angle;if(t>=1){this.local.userData.rotation=turn.to;this.local.rotation.y=turn.to;this.turnAround=null;}}else if(movement){this.local.userData.rotation=movement.facing??movement.heading;forward=1;}if(forward){this.seatPath=null;this.interruptAvatarAction(this.local);}if(this.seatPath){const path=this.seatPath;while(path.points.length){const q=path.points[0],dx=q.x-this.local.position.x,dz=q.z-this.local.position.z,d=Math.hypot(dx,dz);if(d<(path.points.length===1?path.arrivalRadius??.13:.13)){path.points.shift();continue;}const step=Math.min(d,(path.points.length === 1 ? Math.min(4.3, Math.sqrt(20*d)) : 4.3)*dt);this.moveWithCollision(dx/d*step,dz/d*step);this.local.userData.rotation=Math.atan2(dx,dz);break;}if(!path.points.length){this.seatPath=null;path.onArrive?.();}}else if(!this.turnAround&&forward){const heading=this.local.userData.rotation??this.local.rotation.y,{x:dx,z:dz}=walkVector(movement.heading,forward);const speed=movement?.fast?9:6;this.moveWithCollision(dx*speed*dt,dz*speed*dt);const outdoor=this.roomId==='outdoor',xb=this.mode==='plaza'?PLAZA_INTERACTIVE_HALF:this.mode==='gathering'?GATHERING_BOUNDS.maxX:outdoor?OUTDOOR_FLOOR_HALF_WIDTH:this.roomId===T1_CINEMA_ID?ICU_BOUNDS.maxX-.31:15,xMin=this.mode==='plaza'?-PLAZA_INTERACTIVE_HALF:outdoor?OUTDOOR_WORLD_MIN_X:-xb,zb=this.mode==='plaza'?PLAZA_FRONT_BOUNDARY:this.mode==='gathering'?GATHERING_BOUNDS.maxZ:outdoor?OUTDOOR_DECK_END:36;this.local.position.x=THREE.MathUtils.clamp(this.local.position.x,xMin,xb);this.local.position.z=THREE.MathUtils.clamp(this.local.position.z,this.mode==='plaza'?PLAZA_REAR_WALK_LIMIT:this.mode==='gathering'?GATHERING_BOUNDS.minZ:outdoor?-14:-22,zb);if(this.mode!=='plaza')this.local.position.y=this.groundHeight(this.local.position.x,this.local.position.z);this.local.userData.rotation=heading;}if(this.mode!=='plaza'&&!this.localSeat)this.local.position.y=this.groundHeight(this.local.position.x,this.local.position.z);const jump=this.local.userData.action;
       if(jump?.kind==='jumpControl'){
         const pose=sampleAvatarAction(jump.kind,Math.max(0,(now-jump.start)/1000));
         this.local.position.y=(this.mode==='plaza'?0:this.groundHeight(this.local.position.x,this.local.position.z))+(pose?.air??0);
@@ -3608,9 +3984,13 @@ export class World3D {
         if(hit)eye.copy(center).addScaledVector(ray,Math.max(0,hit.distance-.13));
       }
     }
-    this.keepCameraInsideCinema(eye);this.aimAtScreenAfterSitting(eye,dt);if(this.snapGatheringEye){this.camera.position.copy(eye);this.snapGatheringEye=false;}else this.camera.position.lerp(eye,Math.min(1,dt*14));this.keepCameraInsideCinema(this.camera.position);const heading=this.local.rotation.y+this.cameraYaw;const gaze=this.camera.position.clone().add(new THREE.Vector3(Math.sin(heading)*Math.cos(this.cameraPitch),Math.sin(this.cameraPitch),Math.cos(heading)*Math.cos(this.cameraPitch)).multiplyScalar(10));this.camera.lookAt(this.blendIcuLook(gaze,now,dt));}else{this.camera.position.lerp(desired,Math.min(1,dt*8));this.keepCameraInsideCinema(this.camera.position);const tvFocus=this.icu?.focus;
+    this.keepCameraInsideCinema(eye);this.aimAtScreenAfterSitting(eye,dt);if(this.snapGatheringEye){this.camera.position.copy(eye);this.snapGatheringEye=false;}else this.camera.position.lerp(eye,Math.min(1,dt*14));this.keepCameraInsideCinema(this.camera.position);const heading=this.firstPersonHeading??this.local.rotation.y+this.cameraYaw;const gaze=this.camera.position.clone().add(new THREE.Vector3(Math.sin(heading)*Math.cos(this.cameraPitch),Math.sin(this.cameraPitch),Math.cos(heading)*Math.cos(this.cameraPitch)).multiplyScalar(10));this.camera.lookAt(this.blendIcuLook(gaze,now,dt));}else{this.camera.position.lerp(desired,Math.min(1,dt*8));this.keepCameraInsideCinema(this.camera.position);const tvFocus=this.icu?.focus;
     if(tvFocus)tvFocus.look.lerp(focus,Math.min(1,dt*8));
-    const look=tvFocus?.look??(this.mode==='gathering'&&this.cameraMode==='third'?this.camera.position.clone().sub(direction):focus);
+    if(this.plazaTouchLook){
+      this.plazaTouchLook.lerp(focus,1-Math.exp(-8*dt));
+      if(this.plazaTouchLook.distanceToSquared(focus)<.0025)this.plazaTouchLook=null;
+    }
+    const look=tvFocus?.look??this.plazaTouchLook??(this.mode==='gathering'&&this.cameraMode==='third'?this.camera.position.clone().sub(direction):focus);
     this.camera.lookAt(this.blendIcuLook(look,now,dt));}}
     if(this.mode==='gathering'){
       for(const book of this.scene.children){
@@ -3619,7 +3999,7 @@ export class World3D {
         lid.rotation.z=THREE.MathUtils.damp(lid.rotation.z,book.userData.open?Math.PI*.94:0,12,dt);
       }
     }
-    this.oxygen?.update(this.local,this.remote,now);this.icu?.update(now,dt);this.cinemaEffects?.update(now,dt);this.camera.layers.disable(CINEMA_BEAM_LAYER);try{this.updateScreenOcclusion(now);}finally{this.camera.layers.enable(CINEMA_BEAM_LAYER);}this.renderer.render(this.scene,this.camera);if(this.cssActive)this.renderCssMedia();
+    this.updateSeatFootrests(now);this.oxygen?.update(this.local,this.remote,now);this.icu?.update(now,dt);this.cinemaEffects?.update(now,dt);this.camera.layers.disable(CINEMA_BEAM_LAYER);try{this.updateScreenOcclusion(now);}finally{this.camera.layers.enable(CINEMA_BEAM_LAYER);}this.renderer.render(this.scene,this.camera);if(this.cssActive)this.renderCssMedia();if(this.mode==='plaza'&&now-(this.lastTowerSync??-Infinity)>900){this.lastTowerSync=now;this.syncTowerFaces();}
   }
 }
 

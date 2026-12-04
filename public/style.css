@@ -501,7 +501,8 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}#app{position:f
 .graphics-quality-menu button { padding: 6px 9px; font-size: 11px; white-space: nowrap; }
 .graphics-quality-menu button[aria-pressed="true"] { border-color: #d7e98d; color: #eaf7b2; background: #30433c; }
 .functions-hidden .graphics-quality-menu { display: none !important; }
-.cinema-bottom-bar .inline-chat { width: min(100%, 350px); justify-self: center; }
+.cinema-bottom-bar .inline-chat { width: min(100%, 680px); min-width: 0; flex: 1 1 18rem; justify-self: stretch; }
+#gatheringCameraDock:not(.icu-dock) #inlineChatForm { width: 350px; max-width: 100%; flex: 0 1 auto; }
 #inlineChatForm button, #inlineChatForm .chat-image-button {
   display: grid; place-items: center; width: 25px; height: 25px; flex: 0 0 25px; padding: 0;
 }
@@ -509,7 +510,8 @@ html,body{width:100%;height:100%;min-height:100%;overflow:hidden}#app{position:f
 .chat-image-button:focus-within { outline: 2px solid #a5e9ff; outline-offset: 2px; }
 @media(max-width:560px){
   #app.gathering-mode .controls-hint { bottom: 54px; }
-  .cinema-bottom-bar .inline-chat { width: min(100%, 292px); justify-self: start; }
+  .cinema-bottom-bar .inline-chat { width: 100%; }
+  #gatheringCameraDock:not(.icu-dock) #inlineChatForm { width: 292px; }
 }
 
 /* Compact text overlay for the plaza introduction. */
@@ -570,6 +572,8 @@ body:has(#app:is(.cinema-mode,.gathering-mode)) #chatBox { left: auto; right: 64
 #playbackLimits { font-size: 10px; line-height: 1.45; margin: 0 0 4px; color: #c8dded; }
 #playbackLimits:empty { display: none; }
 #cinemaVideoSurface #youtubePlayer,#cinemaVideoSurface #youtubePlayer iframe { pointer-events: none !important; }
+#cinemaVideoSurface.icu-tv-surface #videoPlaceholder,
+#cinemaPanel.icu-active #mediaCaption { display: none; }
 .cinema-camera-group { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .cinema-camera-group .graphics-quality-button,.plaza-control-group .graphics-quality-button {
   display: inline-flex; gap: 6px; align-items: center; justify-content: center;
@@ -668,10 +672,44 @@ body:has(#app.gathering-mode) #chatBox { right: 8px; }
 .event-schedule-form [hidden] { display: none; }
 .event-schedule-form input[type="date"],.event-schedule-form input[type="time"] { color-scheme: dark; }
 .event-delegate-row { padding: .35rem 0; }
-#roomsModal .modal-card { max-height: calc(100dvh - 40px); overflow: auto; }
+#roomsModal { grid-template-columns: minmax(0, 1fr); }
+#roomsModal .modal-card { max-width: 100%; max-height: calc(100dvh - 40px); overflow: auto; }
+#roomsModal:not(.plaza-room-picker) .modal-card { width: min(560px, 96vw); }
+#roomsModal:not(.plaza-room-picker) #roomCards { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+#roomsModal:not(.plaza-room-picker) .room-card { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 11px;
+  min-height: 58px; padding: 8px 12px; background: #14293888; border: 1px solid #a1bc7c35; }
+#roomsModal:not(.plaza-room-picker) .room-card.selected { background: #829c6a22; border-color: #a1bc7c70; }
+#roomsModal:not(.plaza-room-picker) .room-card-info { padding: 0; }
+#roomsModal:not(.plaza-room-picker) .room-card-info small { margin-top: 4px; }
+.plaza-room-picker .room-card-info { display: block; overflow-wrap: anywhere; }
+@media (min-width: 851px) {
+  .plaza-room-picker .modal-card:has(.room-card:nth-child(4)) { width: min(1340px, 100%); }
+  .plaza-room-picker #roomCards { grid-template-columns: repeat(auto-fit,minmax(208px,1fr)); }
+}
+.room-list-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: #a1bc7c16; color: #b0c891; }
+.room-list-icon svg,.room-list-entry svg { width: 20px; height: 20px; display: block; }
+.room-list-entry { color: #c8dcab; font-size: 10px; }
+.cinema-youtube-slot { position: absolute; inset: 0; }
+.cinema-youtube-slot[hidden] { visibility: hidden; pointer-events: none; display: block; }
+.tower-media-card { max-width: 540px; max-height: calc(100dvh - 32px); overflow: auto; }
+.tower-settings { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 12px; }
+.tower-mode-settings { display: flex; flex-wrap: wrap; }
+.tower-mode-settings label:first-child { flex: 0 1 8.25rem; }
+.tower-mode-settings label:last-child { flex: 1 0 min(15rem, 100%); min-width: 0; }
+.tower-settings label { margin: 6px 0; }
+.tower-settings select,#replayChoice { display: block; width: 100%; margin-top: 6px; padding: 8px;
+  color: inherit; background: #101d2d; border: 1px solid #304b5d; border-radius: 8px; }
+.tower-current { padding-inline-start: 18px; color: #afc7d5; font-size: 11px; line-height: 1.8; }
+.tower-commands { display: flex; flex-wrap: wrap; gap: 6px; }
+.tower-commands button { padding: 7px 10px; font-size: 11px; }
+#restoreFunctions { display: inline-flex; width: auto; height: 32px; top: auto; bottom: max(10px,env(safe-area-inset-bottom));
+  right: max(10px,env(safe-area-inset-right)); align-items: center; gap: 6px; padding: 0 8px;
+  background: rgb(10 25 41 / .3); border-color: rgb(139 180 207 / .3); color: #eff8ff; font-size: 11px; }
+#restoreFunctions svg { width: 15px; height: 15px; }
+#restoreFunctions kbd { padding: 2px 4px; }
 .room-art:not(.t1) { container-type: inline-size; }
 .room-art:not(.t1)::before {
-  content: 'HOMEROUND PARTY';
+  content: 'HOMEGROUND PARTY';
   box-sizing: border-box; display: grid; place-items: center;
   width: min(92%,240px); min-height: clamp(58px,24cqi,76px);
   padding: 8px 3px 14px; background: #11151f;
@@ -689,6 +727,10 @@ body:has(#app.gathering-mode) #chatBox { right: 8px; }
 .room-art.t1::after { content: 'RẠP T1'; }
 #actionMenu.has-t1-actions { overflow-y: auto; overscroll-behavior: contain; max-height: min(370px,calc(100dvh - 112px)); }
 .t1-admin-card label { padding-block: 4px; }
+#adminModal .admin-source-form label { font-size: inherit; }
+#adminModal .admin-source-form .admin-live-source { display: flex; align-items: center; gap: 6px; }
+#adminModal .admin-live-source input { flex: none; width: auto; margin: 0; }
+#adminModal .admin-disclosure[aria-expanded="true"] .admin-disclosure-arrow { transform: rotate(180deg); }
 .t1-admin-card .t1-setting-status { margin-left: auto; font-size: 10px; color: #aac0d1; }
 .functions-hidden .seat-interaction-prompt { visibility: hidden; }
 body:has(#sitPrompt:not(.hidden)) .floating-chat-messages { bottom: calc(42% + 9px); }
@@ -919,3 +961,70 @@ body:has(#sitPrompt:not(.hidden)) .floating-chat-messages { bottom: calc(42% + 9
 #icuBoardPanel dd{margin:3px 0 10px;line-height:1.4;overflow-wrap:anywhere}
 @media(max-width:620px){.icu-dock .cinema-bottom-bar{flex-wrap:wrap}
 .icu-dock .cinema-bottom-bar .cinema-volume{flex:0 1 128px;width:128px}}
+
+/* The viewport and touch targets own gestures. Scrollable panels keep the browser defaults. */
+#scene,.touch-button,.touch-equipment button { touch-action: none; }
+.touch-input :is(#sitPrompt,#postureControls,.controls-hint,#ticketCard) { display: none !important; }
+.touch-input :is(#restoreFunctions kbd,.keyboard-seat-hint) { display: none; }
+body:not(.touch-input) #plazaTouchCamera { display: none; }
+.touch-input .cinema-bottom { top: var(--touch-seat-top,88px); bottom: auto; left: 9px; right: auto; width: max-content; padding: 4px 8px; }
+.touch-input :is(#floatingChatMessages,#mediaCaption) { bottom: var(--touch-overlay-bottom,150px); }
+.functions-hidden .touch-controls,.touch-controls[hidden],.touch-controls [hidden] { display: none !important; }
+.touch-controls {
+  --touch-size: clamp(40px, 11vw, 47px);
+  --touch-gap: 4px;
+  position: fixed; inset: 0; z-index: 17; pointer-events: none;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.touch-left,.touch-right {
+  position: absolute;
+  bottom: max(calc(var(--touch-dock-bottom,0px) + 9px),calc(env(safe-area-inset-bottom) + 9px));
+  display: grid; gap: var(--touch-gap);
+  width: calc(var(--touch-size) * 3 + var(--touch-gap) * 2);
+}
+.touch-left { left: max(9px,env(safe-area-inset-left)); }
+.touch-right { right: max(calc(env(safe-area-inset-right) + 8px),var(--touch-rail-clearance,0px)); transform: translateY(calc(-1 * (var(--touch-size) + var(--touch-gap)))); }
+.touch-context,.touch-directions,.touch-main {
+  display: grid;
+  grid-template-columns: repeat(3,var(--touch-size));
+  gap: var(--touch-gap);
+  justify-items: center;
+}
+.touch-context [data-touch-command="exit"] { grid-column: 1; }
+.touch-context [data-touch-command="interact"] { grid-column: 3; }
+.touch-directions { grid-template-areas: ". forward ." "left . right" ". back ."; }
+.touch-directions [data-touch-command="KeyW"] { grid-area: forward; }
+.touch-directions [data-touch-command="KeyA"] { grid-area: left; }
+.touch-directions [data-touch-command="KeyS"] { grid-area: back; }
+.touch-directions [data-touch-command="KeyD"] { grid-area: right; }
+.touch-zoom { display: flex; justify-content: center; gap: calc(var(--touch-gap) * 3); }
+.touch-main { grid-template-areas: ". jump ." "shift . ctrl"; }
+.touch-main [data-touch-command="jump"] { grid-area: jump; }
+.touch-main [data-touch-command="ShiftLeft"] { grid-area: shift; }
+.touch-main [data-touch-command="ControlLeft"] { grid-area: ctrl; }
+.touch-button,.touch-equipment .seat-interaction-prompt {
+  pointer-events: auto; display: inline-flex; align-items: center; justify-content: center;
+  color: #e3f3fb; border: 1px solid #8ac6e27a; background: rgb(8 25 40 / .47);
+  padding: 0; border-radius: 50%; min-height: var(--touch-size); width: var(--touch-size);
+  font-size: 10px; text-align: center; line-height: 1.15; transition: background-color .12s;
+}
+.touch-equipment .seat-interaction-prompt {
+  position: static; width: auto; margin: 0 !important; border-radius: 9px; min-height: 38px;
+  padding: 3px 5px; gap: 4px; white-space: normal;
+}
+.touch-button svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.touch-context .touch-button,.touch-directions .touch-button { font-size: 15px; font-weight: 700; }
+.touch-directions .touch-button { border-radius: 10px; }
+.touch-button:hover { transform: none; }
+.touch-button[data-contextual] { border-color: #a7dfee; }
+.touch-button:is([data-held],[data-touch-press],[aria-pressed="true"],:active) { color: #e6ffb8; background: rgb(65 99 103 / .8); border-color: #c2e68e; }
+.touch-equipment,.touch-equipment #oxygenControls { display: flex; flex-flow: row wrap; gap: var(--touch-gap); }
+@media (max-width: 360px) {
+  .touch-controls { --touch-gap: 3px; }
+  .touch-left { left: max(6px,env(safe-area-inset-left)); }
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  .touch-controls { --touch-size: 40px; --touch-gap: 3px; }
+  .touch-left,.touch-right { bottom: max(calc(var(--touch-dock-bottom,0px) + 5px),calc(env(safe-area-inset-bottom) + 5px)); }
+}
+

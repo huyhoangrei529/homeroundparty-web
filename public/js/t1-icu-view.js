@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import {makeStethoscope,prepPose,stethoscopePose,turnForPreparation,makeSyringe} from './t1-icu-medical-view.js';
 import {solveTwoBone,UPPER_ARM,FOREARM} from './avatar-actions.js?v=20261130-01';
-import {ICU_BEDS,ICU_STAFF,ICU_ENTRY_Z,ICU_RECEPTION,ICU_BAG_IDS,icuCurtainAmount,icuCurtainBlocked,ICU_MATTRESS,ICU_PATIENT_HIP_ABOVE_MATTRESS,ICU_GEAR,icuBed,inIcu,nearIcuBed,
-  sampleIcuTrack,sampleIcuCart,icuCartPosition,icuEquipmentBlocked,icuBedMotion,icuBedFootwear,ICU_BED_TIMING} from './t1-icu-layout.js';
-import {ICU_CONFIG,icuVitals,icuCpr,icuCprActive,icuCprTime,ICU_PREP,ICU_MONITOR_BOOT_MS,clampIcu} from './t1-icu-simulation.js';
+import {ICU_BEDS,ICU_STAFF,ICU_ENTRY_Z,ICU_STAFF_ROOM,ICU_STAFF_DOOR_HALF,ICU_RECEPTION,ICU_BAG_IDS,
+  ICU_SUPPLIES,ICU_CART_IDS,ICU_HANDLE_BACK,ICU_SUPPLY_PICKUP_MS,icuBagHome,icuDrawerAmount,icuSupplyOffset,icuSupplyStored,
+  icuCurtainAmount,icuCurtainBlocked,ICU_MATTRESS,ICU_PATIENT_HIP_ABOVE_MATTRESS,icuBed,inIcu,nearIcuBed,
+  sampleIcuTrack,icuCartPosition,icuEquipmentBlocked,icuBedMotion,icuBedFootwear,ICU_BED_TIMING} from './t1-icu-layout.js';
+import {ICU_CONFIG,icuVitals,icuCpr,icuCprActive,icuCprTime,icuVentilationAmount,ICU_PREP,ICU_MONITOR_BOOT_MS,clampIcu} from './t1-icu-simulation.js';
 import {buildIcuGeometry,connectIcuCable} from './t1-icu-models.js';
 import {shortestAngleDelta} from './shared.js';
 
@@ -32,14 +34,15 @@ function drawMonitor(model,data,now,age){
       if(channel)return data.signal?(Math.sin(Math.PI*phase)**3-.32)*20*data.perfusion:0;
       if(data.rhythm==='vf')return (Math.sin(t*24)+Math.sin(t*38.5)*.37+Math.sin(t*59)*.21)*10;
       if(data.rhythm==='pvt')return (Math.sin(phase*Math.PI*2)+Math.sin(phase*Math.PI*4)*.22)*14;
-      if(data.rhythm==='asystole'||!data.hr)return 0;
+      if(!data.hr)return 0;
       return spike(phase,.19,.08,3)+spike(phase,.41,.025,-6)+spike(phase,.44,.023,29)-
         spike(phase,.49,.04,7)+spike(phase,.72,.10,5);
     };
     for(let i=0;i<2;i++){
       if(!(i?data.pleth:data.ecg))continue;
       g.strokeStyle=colors[i];g.lineWidth=1.8;g.beginPath();
-      for(let x=0;x<202;x++)g[x?'lineTo':'moveTo'](12+x,baseline[i]-wave(x,i));
+      if(i===0&&data.flatEcg){g.moveTo(12,baseline[0]);g.lineTo(213,baseline[0]);}
+      else for(let x=0;x<202;x++)g[x?'lineTo':'moveTo'](12+x,baseline[i]-wave(x,i));
       g.stroke();
     }
     g.fillStyle=colors[0];g.font='bold 24px monospace';g.fillText(data.ecg?String(data.hr):'—',230,66);
@@ -49,7 +52,7 @@ function drawMonitor(model,data,now,age){
     g.fillStyle='#e4cff7';g.font='bold 18px monospace';g.fillText(data.measurable&&data.cuff?`${data.sys}/${data.dia}`:data.cuff?'— / —':'Đang đo',225,177);
     g.font='10px monospace';g.fillText('NIBP / mmHg',231,194);
     g.fillStyle=data.alarm?'#ff7e85':'#a4e19c';g.font='bold 13px monospace';
-    g.fillText(data.alarm?'KỊCH BẢN ĐANG CHẠY':'ĐANG THEO DÕI',12,213);
+    g.fillText(data.alarm?'ĐANG CHẠY':'ĐANG THEO DÕI',12,213);
   }else{
     g.font='15px Arial';g.fillStyle='#9eadb8';g.fillText(model.booting?'Đang khởi động máy theo dõi…':'Chờ kết nối cảm biến',22,113);
   }
@@ -63,14 +66,18 @@ export class IcuView {
     Object.assign(this,buildIcuGeometry(world));
     this.patients=new Map();this.byPlayer=new Map();this.staffState=new Map();
     this.revision=-1;this.receivedAt=performance.now();this.serverTime=Date.now();
+    this.bayFrustum=new THREE.Frustum();
+    this.cameraProjection=new THREE.Matrix4();
+    this.staffBounds=new THREE.Sphere(v(),1.55);
     this.staff=new Map();
     for(const item of ICU_STAFF)this.addClinician(item);
-    for(const model of this.beds.values()){
+    for(const bed of ICU_BEDS){
+      const model=this.beds.get(bed.id);
+      model.bounds=new THREE.Sphere(v(bed.x+.38,2.18,bed.z),3.95);
       model.monitor.material.map=monitorTexture();
       model.monitor.material.color.set('#ffffff');
       drawMonitor(model,null,0,0);
     }
-    this.paintTv(null);
   }
   addClinician(item){
     const world=this.world,a=world.createAvatar('icu:'+item.id,item.name,item.doctor?'#eff4ef':'#4e9899',false);
@@ -81,8 +88,10 @@ export class IcuView {
       marking:''});
     a.userData.skirtRig.visible=false;
     a.userData.shorts.forEach(mesh=>mesh.visible=false);
-    if(!item.doctor)for(const leg of a.userData.legClothes){
-      leg.visible=true;leg.material.color.set('#397d80');leg.name='ICU nursing trousers';
+    for(const leg of a.userData.legClothes){
+      leg.visible=true;
+      leg.material.color.set(item.doctor?'#243846':'#397d80');
+      leg.name=item.doctor?'ICU doctor trousers':'ICU nursing trousers';
     }
     const u=a.userData,coat=item.doctor?this.m.white:this.m.blue,torso=u.torsoAnchor;
     if(item.doctor){
@@ -108,7 +117,12 @@ export class IcuView {
     const badge=this.label(torso,item.doctor?'Bác sĩ':'Điều dưỡng',.20,.153,.233,.147,.061);
     badge.name='ICU clinician badge';
     const scope=item.doctor?makeStethoscope(this):null;
-    const paddles=[-1,1].map(()=>this.box(this.root,0,0,0,.13,.065,.089,this.m.white,'Defibrillator paddle'));
+    const paddles=item.doctor?[-1,1].map(()=>{
+      const paddle=new THREE.Group();paddle.name='Defibrillator paddle';this.root.add(paddle);
+      this.box(paddle,0,.018,0,.13,.036,.089,this.m.white);
+      this.box(paddle,0,.052,0,.064,.048,.070,this.m.rubber);
+      return paddle;
+    }):[];
     const leads=paddles.map(()=>Array.from({length:4},()=>this.cylinder(this.root,0,0,0,.007,1,this.m.rubber)));
     const medication=makeSyringe(this);
     const dialogue=this.label(this.root,'',item.x,2.37,item.z,2.48,.49);
@@ -134,6 +148,27 @@ export class IcuView {
   nearbyCurtain(avatar){
     return ICU_BEDS.filter(b=>!this.patients.get(b.id)?.emergencyCurtain).find(b=>
       Math.hypot(avatar.position.x-b.tasks.curtain.x,avatar.position.z-b.tasks.curtain.z)<.70)?.id;
+  }
+  nearbySupply(avatar){
+    const time=this.time(),ray=this.world.camera.getWorldDirection(v());
+    const eye=avatar.position.clone().add(v(0,1.48,0));
+    let nearest=null,score=Infinity;
+    for(const [id,model] of Object.entries(this.supplies)){
+      const state=id==='backup'?this.state?.backup:this.state?.carts?.[id];
+      if(state?.bed||state?.transport||state?.busyUntil>time)continue;
+      const point=id==='backup'?ICU_SUPPLIES[id]:icuCartPosition(this.state,time,id);
+      const front=icuSupplyOffset(point,0,id==='backup'?.88:.86);
+      if(Math.hypot(eye.x-front.x,eye.z-front.z)>1.15||
+        (eye.x-point.x)*Math.sin(point.rotation)+(eye.z-point.z)*Math.cos(point.rotation)<=.26)continue;
+      for(const [index,part] of model.drawers.entries()){
+        const handle=part.drawer.localToWorld((part.handle??v(0,-.026,.350)).clone());
+        const target=handle.sub(this.world.camera.position).normalize();
+        const rank=(1-target.dot(ray))*2+Math.hypot(eye.x-front.x,eye.z-front.z);
+        if(rank>=score||target.dot(ray)<.52)continue;
+        score=rank;nearest={id,index,open:state?.drawers[index]?.at(-1)?.open===true};
+      }
+    }
+    return nearest;
   }
 
   poseCurtain(avatar,now){
@@ -188,13 +223,13 @@ export class IcuView {
     const shock=p.defib?.shockAt?Math.max(0,1-Math.abs(time-p.defib.shockAt-90)/155):0;
     const cpr=icuCprActive(p,time)?icuCpr(icuCprTime(p,time),p.cprSince):null;
     const pressure=cpr&&!cpr.ventilation?Math.sin(cpr.phase*Math.PI)*.105:
-      cpr?.ventilation&&time>=(p.bagAt??Infinity)+850?-.072*Math.sin(cpr.phase*Math.PI):0;
+      time>=(p.bagAt??Infinity)+850?-.052*icuVentilationAmount(cpr):0;
     const nurse=this.staffState.get(p.staff?.nurse),prep=nurse&&sampleIcuTrack(nurse.track,time,nurse);
     const clip=p.phase==='preparing'?ICU_PREP.find(item=>'prep:'+item.id===prep?.action):null;
     const sensorAttached=Boolean(p.attachments&8);
     const cuffAttached=Boolean(p.attachments&4);
     const sleeveRoll=cuffAttached?1:clip?.id==='cuff'?ease((prep.age-50)/730):0;
-    this.rollSleeves(avatar,sleeveRoll);
+    this.rollSleeves(avatar,sleeveRoll,b.side===1?1:0);
     const armSupport=clip&&['cuff','sensor'].includes(clip.id)?
       ease((prep.age-clip.lift)/580)*(1-ease((prep.age-clip.attach)/380)):0;
     u.torsoAnchor.scale.z=1+ripple+.018*active*irregular+.042*shock-pressure;
@@ -225,11 +260,13 @@ export class IcuView {
     u.actionPoseApplied=true;
     u.icuPose=weight;
   }
-  rollSleeves(avatar,weight){
+  rollSleeves(avatar,weight,side=null){
     const u=avatar.userData;
     if(!weight&&!u.icuSleeveRoll)return;
     u.icuSleeveRoll=weight;
-    for(const arm of u.armJoints){
+    for(const [i,arm] of u.armJoints.entries()){
+      const amount=side===null||side===i?weight:0;
+      if(!amount&&!arm.icuSleeves)continue;
       if(!arm.icuSleeves){
         const segments=[arm.upper,arm.lower,arm.joint,arm.sleeve,arm.sleeveEnd,arm.cuff,arm.gold,...arm.formalParts,arm.sleeveButton];
         const skinUpper=this.box(arm.shoulder,0,-.122,0,.193,.216,.236,arm.skin);
@@ -237,22 +274,22 @@ export class IcuView {
         arm.icuSleeves={skinUpper,skinLower,parts:segments.map(mesh=>({mesh,y:mesh.position.y,scale:mesh.scale.y}))};
       }
       const {skinUpper,skinLower,parts}=arm.icuSleeves;
-      skinUpper.visible=skinLower.visible=weight>.02;
+      skinUpper.visible=skinLower.visible=amount>.02;
       for(const {mesh,y,scale} of parts){
         const onShoulder=mesh.parent===arm.shoulder;
-        mesh.scale.y=scale*(1-weight*(onShoulder?.67:.96));
-        mesh.position.y=onShoulder?y+.072*weight:y+.095*weight;
+        mesh.scale.y=scale*(1-amount*(onShoulder?.67:.96));
+        mesh.position.y=onShoulder?y+.072*amount:y+.095*amount;
       }
     }
   }
 
   poseBedTransition(avatar,patient,model,b,motion){
-    const u=avatar.userData,{age,turn,lay,seat,exiting,sideZ}=motion,m=ICU_BED_TIMING;
+    const u=avatar.userData,{age,turn,lay,seat,exiting,sideZ,entrySide}=motion,m=ICU_BED_TIMING;
     const activity=Math.sin(Math.PI*turn);
     const shoes=this.syncFootwear(avatar,patient,model,b,motion);
     const bending=Math.max(...shoes.map(shoe=>shoe.lift??0));
     const bodyLean=(.21*seat+.49*bending)*(1-lay)*(1-turn);
-    const roll=.19*activity*(exiting?-.8:1);
+    const roll=.19*activity*entrySide*(exiting?-.8:1);
     this.applyHands(avatar,{weight:1,handWeight:0,leanX:bodyLean,leanZ:roll},1);
     avatar.updateMatrixWorld(true);
     const floor=b.side;
@@ -262,14 +299,14 @@ export class IcuView {
       const onBed=exiting?1-switchLeg:switchLeg;
       const lateral=i===0?-.15:.15,footY=this.rig.ankle;
       const lift=Math.sin(Math.PI*onBed)*.39;
-      const start=v(b.x+1.0,footY+(shoes[i].lift??0)*.14,sideZ-lateral);
+      const start=v(b.x+entrySide,footY+(shoes[i].lift??0)*.14,sideZ-entrySide*lateral);
       const end=v(b.x-floor*lateral,pivotTargetY-motion.deck,b.patient.z-floor*(this.rig.thigh+this.rig.shin));
       const point=start.lerp(end,onBed);point.y+=lift;
       point.y=THREE.MathUtils.lerp(footY,point.y,Math.max(seat,turn,lay));
       if(seat<.99&&turn<.01){
         const blend=ease(seat);
-        point.x=THREE.MathUtils.lerp(avatar.position.x+.03,point.x,blend);
-        point.z=THREE.MathUtils.lerp(avatar.position.z-lateral,point.z,blend);
+        point.x=THREE.MathUtils.lerp(avatar.position.x+.03*entrySide,point.x,blend);
+        point.z=THREE.MathUtils.lerp(avatar.position.z-entrySide*lateral,point.z,blend);
       }
       const target=u.body.worldToLocal(point);
       const [upper,knee,lower]=solveTwoBone(leg.position,target,v(0,0,1),this.rig.thigh,this.rig.shin);
@@ -280,17 +317,17 @@ export class IcuView {
     const support=ease((seat-.40)/.60)*(1-ease((lay-.70)/.30));
     const hands=u.armJoints.map((_,i)=>{
       if(shoes[i].active){
-        const point=this.footwearPoint(avatar,b,i,shoes[i]).add(v(0,.06,0));
+        const point=this.footwearPoint(avatar,b,i,shoes[i],entrySide).add(v(0,.06,0));
         return [...u.upperBodyRig.worldToLocal(point),0,-.87,.48,0,.48,.87,.86];
       }
-      const x=THREE.MathUtils.lerp(b.x+.58,b.x+(i===0?-.32:.43),turn);
-      const z=THREE.MathUtils.lerp(sideZ+(i===0?-.285:.30),b.z+(i===0?.41:-.23)*b.side,turn);
+      const x=THREE.MathUtils.lerp(b.x+.58*entrySide,b.x+(i===0?-.32:.43),turn);
+      const z=THREE.MathUtils.lerp(sideZ+entrySide*(i===0?-.285:.30),b.z+(i===0?.41:-.23)*b.side,turn);
       return [...u.upperBodyRig.worldToLocal(v(x,ICU_MATTRESS-motion.deck+.074,z)),0,0,1,0,1,0,.04];
     });
     const weights=shoes.map(shoe=>shoe.active?ease(shoe.lift*2):support);
     this.applyHands(avatar,{weight:0,handWeight:1,hands,handWeights:weights,thumbGrip:.45,
       elbowPoles:[[-1,-.55,-.16],[1,-.55,-.16]]});
-    this.positionFootwear(avatar,model,b,shoes);
+    this.positionFootwear(avatar,model,b,shoes,entrySide);
   }
 
   syncFootwear(avatar,patient,model,b,motion){
@@ -329,12 +366,12 @@ export class IcuView {
       u.shoes[i].visible=state.where==='foot'&&!formal;
       u.formalShoes[i].visible=state.where==='foot'&&formal;
     }
-    if(!shoeStates.some(shoe=>shoe.active))this.positionFootwear(avatar,model,b,shoeStates);
+    if(!shoeStates.some(shoe=>shoe.active))this.positionFootwear(avatar,model,b,shoeStates,motion.entrySide);
     return shoeStates;
   }
 
-  footwearPoint(avatar,b,i,state){
-    const base=v(b.x+1.52,.069,b.z-(.53+(i===0?.20:-.20))*b.side);
+  footwearPoint(avatar,b,i,state,entrySide){
+    const base=v(b.x+1.52*entrySide,.069,b.z-.53*b.side-(i===0?.20:-.20)*entrySide);
     if(!state.active)return base;
     const ankle=avatar.userData.ankles[i];
     const start=ankle.localToWorld(v(0,.025,.07));
@@ -342,14 +379,14 @@ export class IcuView {
     return start.lerp(base,t).add(v(0,Math.sin(Math.PI*t)*.19,0));
   }
 
-  positionFootwear(avatar,model,b,states){
+  positionFootwear(avatar,model,b,states,entrySide){
     for(const [i,state] of states.entries()){
       const container=model.shoeProps[i].container;
       container.visible=state.where!=='foot';
       if(!container.visible)continue;
-      container.position.copy(this.footwearPoint(avatar,b,i,state));
+      container.position.copy(this.footwearPoint(avatar,b,i,state,entrySide));
       const angle=state.active?(.25*Math.sin(Math.PI*state.blend)):0;
-      container.rotation.set(angle,Math.PI/2,0);
+      container.rotation.set(angle,entrySide*Math.PI/2,0);
     }
   }
 
@@ -368,16 +405,17 @@ export class IcuView {
     const age=motion?.age??0,m=ICU_BED_TIMING;
     const lower=motion?.exiting?ease(age/500)*(1-ease((age-m.standing)/550)):
       motion?ease((age-m.approach+550)/550)*(1-ease((age-m.shoulders)/550)):0;
-    model.rail.position.y=-.245*lower;
+    const entrySide=motion?.entrySide??1;
+    model.rails.forEach((rail,i)=>{rail.position.y=(i===0?entrySide<0:entrySide>0)?-.245*lower:0;});
     model.deck.position.y=-(motion?.deck??0);
-    const key=[seat,lay,turn].map(n=>Math.round(n*(near?45:16))).join(':')+':'+near;
+    const key=[seat,lay,turn].map(n=>Math.round(n*(near?45:16))).join(':')+':'+near+':'+entrySide;
     if(model.deformationKey===key)return;
     model.deformationKey=key;model.deformed=Boolean(patient);
     const floor=b.side,side=motion?.sideZ??b.z;
     const contacts=[
-      [b.x+.68,side,.037*seat*(1-turn),.21,.34],
-      [b.x+.56,side-.27,.024*seat*(1-lay),.15,.18],
-      [b.x+.56,side+.31,.024*seat*(1-lay),.15,.18],
+      [b.x+.68*entrySide,side,.037*seat*(1-turn),.21,.34],
+      [b.x+.56*entrySide,side-.27,.024*seat*(1-lay),.15,.18],
+      [b.x+.56*entrySide,side+.31,.024*seat*(1-lay),.15,.18],
       [b.x,b.z+.46*floor,.042*lay,.46,.44],
       [b.x,b.z-.12*floor,.032*lay,.41,.33],
       [b.x,b.z-.74*floor,.020*lay,.33,.46]
@@ -471,14 +509,26 @@ export class IcuView {
   poseStaff(model,state,p,b,now,dt){
     const {avatar:a,item}=model,u=a.userData,time=this.time(now);
     const step=sampleIcuTrack(state?.track,time,item),action=step.action;
-    const prior=a.position.clone();
     const seat=step.action==='standStaff'?1-ease(step.age/740):step.action==='sitStaff'?ease(step.age/900):
       ['rest','reception'].includes(step.action)?1:0;
-    a.position.set(step.x+.54*seat,0,step.z);
+    a.position.set(THREE.MathUtils.lerp(step.x,item.seat.x,seat),0,THREE.MathUtils.lerp(step.z,item.seat.z,seat));
     u.sitTarget=seat;u.sitProgress=seat;u.seated=seat>.01;
     u.sitHipShift=.49+.15-this.rig.hip;
     a.rotation.y+=shortestAngleDelta(a.rotation.y,step.rotation??0)*Math.min(1,dt*14);
     const distance=this.world.camera.position.distanceTo(a.position);
+    const bedModel=b&&this.beds.get(b.id);
+    if(this.useVisibility){
+      this.staffBounds.center.copy(a.position).add(v(0,1.04,0));
+      a.visible=this.bayFrustum.intersectsSphere(this.staffBounds)&&!this.behindStaffWall(this.staffBounds.center);
+      if(model.scope)model.scope.group.visible=a.visible;
+      if(!a.visible&&!bedModel?.bay.visible&&!step.gear){
+        model.dialogue.visible=false;
+        if(model.pen)model.pen.visible=false;
+        model.medication.visible=false;
+        model.paddles.forEach((paddle,i)=>{paddle.visible=false;model.leads[i].forEach(wire=>wire.visible=false);});
+        return;
+      }
+    }
     if(p||step.gear||!model.lastPose||now-model.lastPose>(distance>23?120:distance>13?55:14)){
       this.world.poseAvatar(a,a.position.x-model.prev.x,a.position.z-model.prev.z,
         Math.max(.016,Math.min(.115,(now-(model.lastPose??now))/1000)),now);
@@ -488,15 +538,21 @@ export class IcuView {
     model.medication.visible=false;if(model.pen)model.pen.visible=false;model.medication.userData.plunger.position.y=0;model.paddles.forEach(o=>{o.visible=false;});
     model.leads.flat().forEach(o=>{o.visible=false;});
     if(model.scopeHead){u.head.parent.rotation.z=0;model.scopeHead=false;}
-    const sway=Math.sin(time*.009),movement=Math.hypot(a.position.x-prior.x,a.position.z-prior.z);
-    const bedModel=b&&this.beds.get(b.id);
     const prep=points&&prepPose(action,step.age,b,bedModel,points);
     if(model.scope)stethoscopePose(this,model,points,step,now);
     if(prep){
       bedModel.prepMotion=prep;
       turnForPreparation(a,prep,dt);
+      let handDirection;
+      if(action==='prep:monitor'){
+        handDirection=v(0,-.08,b.side).normalize();
+        const across=v().crossVectors(handDirection,up).normalize().negate();
+        const index=u.armJoints[1].fingers[0].base.position.x;
+        const press=prep.device.target.clone().addScaledVector(handDirection,-.157).addScaledVector(across,-index);
+        prep.hands[1].lerp(press,prep.transfer);
+      }
       this.reach(model,prep.hands,prep.reach,prep.lean,{weights:prep.weights,curl:prep.grip,
-        shift:prep.shift,drop:.02+prep.transfer*.12,inward:.11,indexPoint:action==='prep:monitor'?1:0});
+        shift:prep.shift,drop:.02+prep.transfer*.12,inward:.11,indexPoint:action==='prep:monitor'?1:0,fit:true,handDirection});
       if(prep.device.mesh&&prep.transfer>0&&prep.transfer<1){
         const hand=u.armJoints[prep.primaryIndex].wrist.getWorldPosition(v());
         const offset=prep.hands[prep.primaryIndex].clone().sub(prep.held);
@@ -505,55 +561,59 @@ export class IcuView {
       }
       if(action==='prep:monitor')bedModel.control.scale.setScalar(1-.17*prep.attach*prep.reach);
     }else if(action==='reception'&&distance<13){
-      const keys=v(ICU_RECEPTION.x+.31,1.27,a.position.z+.03),mouse=v(ICU_RECEPTION.x+.29,1.27,a.position.z+.34);
-      keys.y+=.025*Math.sin(time*.009);
-      this.reach(model,[keys,mouse],.71,.16,{shift:.05,drop:0,inward:.11});
+      this.poseReception(model,time);
     }else if(action==='writeBoard'&&b){
-      const tip=bedModel.board.getWorldPosition(v()).add(v(.14*Math.sin(step.age*.010),.085-step.age*.000067,-.06*b.side));
-      this.reach(model,[null,tip],.94,.28,{shift:.15,curl:.80});
-      model.medication.visible=false;
+      const clip=state.track.find(clip=>clip.action==='writeBoard');
+      const progress=clampIcu(step.age/(clip.end-clip.start));
+      const reach=ease(progress/.17)*ease((1-progress)/.14);
+      const write=ease((progress-.14)/.15)*ease((1-progress)/.14);
+      const park=bedModel.pen.getWorldPosition(v());
+      const stroke=clampIcu((progress-.26)/.55),line=Math.min(2,Math.floor(stroke*3));
+      const tip=bedModel.board.localToWorld(v(-.36+.67*(stroke*3-line),.10-line*.095,.004));
+      const penAxis=v(.34,.28,-b.side).normalize();
+      const held=park.lerp(tip.addScaledVector(penAxis,.064),write);
+      const wrist=held.clone().addScaledVector(penAxis,.066).add(v(.032,.029,0));
+      this.reach(model,[null,wrist],reach,.28,{shift:.18,curl:.75,fit:true});
       if(!model.pen)model.pen=this.cylinder(this.root,0,0,0,.009,.136,this.m.navy);
-      model.pen.position.copy(tip);model.pen.rotation.z=-.51;model.pen.visible=true;
+      model.pen.position.copy(held);
+      model.pen.quaternion.setFromUnitVectors(up,v(1,0,0).lerp(penAxis,write).normalize());
+      bedModel.pen.visible=reach<.5;
+      model.pen.visible=!bedModel.pen.visible;
     }else if(points&&action==='administer'){
       const target=points.iv.clone(),transfer=ease(step.age/390)*ease((1450-step.age)/370);
-      const wrist=target.clone().add(v(.06,.091+.16*(1-transfer),-.048*b.side));
-      this.reach(model,[null,wrist],ease(step.age/310),.46,{shift:.41,drop:.16,curl:.8,inward:.12});
       model.medication.visible=true;
-      model.medication.position.copy(target).lerp(wrist,1-transfer);
-      model.medication.rotation.set(.26,0,.5);
+      model.medication.rotation.set(.26*b.side,0,.38);
+      const center=target.add(v(0,.113,0).applyQuaternion(model.medication.quaternion));
+      center.y+=.16*(1-transfer);
+      model.medication.position.copy(center);
+      const wrist=center.clone().add(v(.057,.056,0).applyQuaternion(model.medication.quaternion));
+      this.reach(model,[null,wrist],ease(step.age/310),.46,{shift:.41,drop:.16,curl:.8,inward:.12,fit:true});
       model.medication.userData.plunger.position.y=-.086*ease((step.age-535)/670);
     
     }else if(points&&action==='cpr'&&icuCprActive(p,time)){
       const cpr=icuCpr(icuCprTime(p,time),p.cprSince);
       if(!cpr.ventilation)this.poseCompression(model,points.sternum,cpr);
     }else if(points&&action==='defib'&&p.defib){
-      const age=time-p.defib.at,cart=p.gear?.defib??ICU_GEAR.defib,center=points.chest;
-      const release=1-ease((age-8700)/2000);
-      const targets=[center.clone().add(v(-.162,.048,.171*b.side)),center.clone().add(v(.166,.047,-.165*b.side))];
-      const contacts=targets.map((target,i)=>{
-        const dock=v(cart.x+(i?.15:-.15),1.21,cart.z),lift=dock.clone().add(v(0,.18,0));
-        const t=ease((age-(i?3050:2350))/1450)*release;
-        return dock.lerp(lift,ease(age/1650)*release).lerp(target,t);
-      });
-      this.reach(model,contacts,ease(age/1050)*release,.78);
-      model.paddles.forEach((part,i)=>{
-        part.visible=true;part.position.copy(contacts[i]);
-        for(const wire of model.leads[i])wire.visible=true;
-        connectIcuCable(model.leads[i],v(cart.x,1.11,cart.z),part.position,.22);
-      });
-    }else if(action==='medPrepare'||action==='retrieve'){
-      const geometry=ICU_GEAR[step.gear]??ICU_GEAR.defib;
-      const work=v(geometry.x-.20,1.01+.041*sway,geometry.z);
-      this.reach(model,[work,work.clone().add(v(.02,.04,.13))],.94,.43);
-      if(action==='medPrepare'){model.medication.visible=true;model.medication.position.copy(work);}
-    }else if(action==='walk'&&step.gear==='defib'){
-      const sampled=sampleIcuCart(state.track,time);
-      const cart=v(sampled.x,.91,sampled.z);
-      this.reach(model,[cart.clone().add(v(-.15,0,0)),cart.clone().add(v(.15,0,0))],.90,.35);
-      this.gear.defib.group.position.copy(cart).setY(0);this.gear.defib.group.rotation.y=a.rotation.y;
-      for(const w of this.gear.defib.wheels)w.rotation.x+=movement/.074;
-      this.defibDriven=true;
-      this.cartSound=Math.max(0,1-this.world.camera.position.distanceTo(cart)/8);
+      this.poseDefibrillator(model,b,p,points.chest,time);
+    }else if(action==='fetchSupply'||action==='storeSupply'){
+      this.poseSupplyTransfer(model,step);
+    }else if(action==='defibControls'){
+      const unit=this.supplies[step.gear];
+      const knob=ease((step.age-(step.detail.alreadyOn?420:1130))/430);
+      const point=unit.power.getWorldPosition(v()).lerp(unit.selector.getWorldPosition(v()),knob);
+      const handDirection=v(0,-.08,-1).normalize().applyAxisAngle(up,unit.group.rotation.y);
+      const across=v().crossVectors(handDirection,up).normalize().negate();
+      const index=u.armJoints[1].fingers[0].base.position.x;
+      point.add(v(0,0,.016).applyAxisAngle(up,unit.group.rotation.y))
+        .addScaledVector(handDirection,-.157).addScaledVector(across,-index);
+      this.reach(model,[null,point],ease(step.age/450),.21,{fit:true,shift:.15,curl:.63,indexPoint:1,handDirection});
+      unit.selector.rotation.z=knob*.85;
+    }else if(ICU_CART_IDS.includes(step.gear)){
+      const unit=this.supplies[step.gear],contact=action==='cartGrip'?ease(step.age/410):
+        action==='cartRelease'?1-ease(step.age/315):1;
+      a.rotation.y=unit.group.rotation.y;
+      const hands=[-.16,.16].map(x=>unit.group.localToWorld(v(x,1.135,-ICU_HANDLE_BACK-.043)));
+      this.reach(model,hands,contact,.26,{fit:true,shift:.11,curl:.86});
     }
     if(action==='walk'&&step.gear==='medication'){
       model.medication.visible=true;
@@ -562,24 +622,27 @@ export class IcuView {
     }
     if(ICU_BAG_IDS.includes(step.gear)&&action==='walk'){
       const bag=this.gear[step.gear],held=u.armJoints[1].wrist.localToWorld(v(0,-.06,.05));
-      bag.group.position.copy(held).sub(v(0,.94,0));bag.group.rotation.y=a.rotation.y;this.bagDriven.add(step.gear);
+      bag.group.visible=true;bag.group.position.copy(held);bag.group.rotation.y=a.rotation.y;this.bagDriven.add(step.gear);
     }
     if(points&&['ventilate','bagOn'].includes(action)&&p.cprSince&&this.gear[step.gear]){
       const c=icuCpr(icuCprTime(p,time),p.cprSince),bag=this.gear[step.gear],mouth=points.face.clone();
       const active=icuCprActive(p,time);
-      const squeeze=active&&c.ventilation&&action==='ventilate'?Math.sin(Math.PI*c.phase):0;
+      const squeeze=active&&action==='ventilate'?icuVentilationAmount(c):0;
       if(action==='bagOn')mouth.add(v(.36,.24,.17*b.side).multiplyScalar(1-ease(step.age/850)));
-      if(!active)mouth.add(v(.37,.16,.23*b.side));
-      bag.group.position.copy(mouth).sub(v(0,.90,.26*b.side));bag.group.rotation.y=b.side===1?0:Math.PI;
-      bag.bag.scale.set(.14*(1-.33*squeeze),.12*(1-.43*squeeze),.26);
-      const hold=mouth.clone().add(v(.045,.12,-.24*b.side));
-      this.reach(model,[mouth.clone().add(v(-.076,.102,0)),hold],.98,.74);this.bagDriven.add(step.gear);
+      if(p.defib&&time>=p.defib.clearAt&&time<p.defib.resumeAt)mouth.add(v(.37,.16,.23*b.side));
+      bag.group.visible=true;bag.group.position.copy(mouth);bag.group.rotation.y=b.side===1?0:Math.PI;
+      bag.bag.morphTargetInfluences[0]=squeeze;
+      const grip=this.ventilationGrip(bag,squeeze,u.armJoints[0].shoulder.getWorldPosition(v()));
+      this.reach(model,grip.map(hand=>hand.wrist),1,.67,{fit:true,shift:.29,drop:.12,curl:.28+.29*squeeze,
+        handDirections:grip.map(hand=>hand.direction),handNormals:grip.map(hand=>hand.normal)});
+      this.bagDriven.add(step.gear);
     }
     const defib=action==='defib'&&p?.defib;
     const dialogue=defib&&time>=defib.clearAt?{staff:item.id,until:defib.resumeAt,
       text:defib.shockAt?defib.line:defib.authorized?'Chuẩn bị khử rung':'Nhịp mô phỏng · bỏ qua sự kiện sốc.'}:
       defib?{staff:item.id,until:defib.clearAt,text:'Đang phân tích nhịp mô phỏng.'}:
-        p?.dialogue?.staff===item.id&&time<p.dialogue.until?p.dialogue:state?.advisory;
+        p?.deviceNotice?.staff===item.id&&time>=p.deviceNotice.from&&time<p.deviceNotice.until?p.deviceNotice:
+          p?.dialogue?.staff===item.id&&time<p.dialogue.until?p.dialogue:state?.advisory;
     const own=this.patient(this.world.local?.userData.id);
     model.dialogue.visible=!!(dialogue&&dialogue.staff===item.id&&time>=(dialogue.from??0)&&time<dialogue.until&&
       (p?.id===own?.id||distance<8.5));
@@ -596,6 +659,83 @@ export class IcuView {
         g.fillText(dialogue.text,256,44,470);map.needsUpdate=true;
       }
     }
+  }
+  ventilationGrip(bag,squeeze,leftShoulder){
+    const grip=[-1,1].map(side=>{
+      const z=.033*side,y=.036,pinch=1-(z/.195)**2;
+      const radius=.132*(1-.51*pinch*squeeze);
+      const height=.103*(1-.37*pinch*squeeze);
+      const surfaceX=radius*Math.sqrt(Math.max(0,1-(z/.195)**2-((y-.018)/height)**2));
+      const direction=v(0,-.34,.94).normalize();
+      const surface=v(side*surfaceX,y,-.255+z);
+      const wrist=surface.clone().add(v(side*.096,0,0)).addScaledVector(direction,-.0425);
+      const yaw=bag.group.rotation.y;
+      return {wrist:bag.group.localToWorld(wrist),surface:bag.group.localToWorld(surface),
+        direction:direction.applyAxisAngle(up,yaw),normal:v(-side,0,0).applyAxisAngle(up,yaw)};
+    });
+    if(leftShoulder.distanceToSquared(grip[1].wrist)<leftShoulder.distanceToSquared(grip[0].wrist))grip.reverse();
+    return grip;
+  }
+  poseSupplyTransfer(model,step){
+    const {avatar:a}=model,{source,index,size}=step.detail,unit=this.supplies[source],drawer=unit.drawers[index];
+    const handle=drawer.drawer.localToWorld((drawer.handle??v(0,-.026,.35)).clone());
+    const isBag=ICU_BAG_IDS.includes(step.gear),isStore=step.action==='storeSupply',age=step.age;
+    const syringe=drawer.syringes?.[size];
+    const stored=syringe?syringe.getWorldPosition(v()):this.supplyItemPoint(source,index,step.gear);
+    const start=a.localToWorld(v(.19,1.03,.33)),itemPhase=ease((age-ICU_SUPPLY_PICKUP_MS)/595),liftPhase=ease((age-310)/290);
+    const carry=stored.clone().lerp(start,isStore?1-itemPhase:itemPhase);
+    const hand=handle.clone().lerp(carry,liftPhase*(isStore?1-ease((age-1350)/390):1)).add(v(.033,.068,.046));
+    this.reach(model,[handle.clone().add(v(-.10,.047,.057)),hand],ease(age/330),.27,
+      {fit:true,weights:[.68,1],shift:.11,curl:.74});
+    if(isBag){
+      const bag=this.gear[step.gear];
+      bag.group.visible=true;bag.group.position.copy(carry);
+      bag.group.rotation.y=unit.group.rotation.y;
+      this.bagDriven.add(step.gear);
+    }else if(age>=ICU_SUPPLY_PICKUP_MS){
+      model.medication.visible=true;model.medication.position.copy(carry);model.medication.rotation.z=Math.PI/2;
+    }
+  }
+  supplyItemPoint(source,index,gear){
+    const slot=this.supplies[source].drawers[index];
+    const offset=slot.slot.clone();
+    if(gear==='bag6')offset.x+=.31;
+    return slot.inside.localToWorld(offset);
+  }
+  behindStaffWall(center){
+    const eye=this.world.camera.position,x=ICU_STAFF_ROOM.minX;
+    if(eye.x>=x-.35||center.x<=x+.60)return false;
+    const cross=(x-eye.x)/(center.x-eye.x);
+    const z=THREE.MathUtils.lerp(eye.z,center.z,cross);
+    return Math.abs(z-ICU_ENTRY_Z)>ICU_STAFF_DOOR_HALF+cross*.95;
+  }
+  poseDefibrillator(model,bed,patient,chest,time){
+    const a=model.avatar,age=time-patient.defib.at,unit=this.supplies[patient.defib.cartId];
+    if(!unit)return;
+    const cart=unit.group.position,dockYaw=Math.atan2(cart.x-a.position.x,cart.z-a.position.z);
+    const bedYaw=Math.atan2(chest.x-a.position.x,chest.z-a.position.z);
+    const turn=ease((age-2100)/1100)*(1-ease((age-9700)/920));
+    const bedFacing=1-ease(age/640)+turn;
+    a.rotation.y=dockYaw+shortestAngleDelta(dockYaw,bedYaw)*bedFacing;
+    const undock=ease((age-950)/1140)*(1-ease((age-10650)/1000));
+    const grip=ease(age/900)*(1-ease((age-11700)/300));
+    const contacts=model.paddles.map((_,i)=>{
+      const lateral=i===0?-.15:.15;
+      const dock=unit.group.localToWorld(unit.docks[i].clone());
+      const carry=v(lateral,1.29,.47).applyAxisAngle(up,a.rotation.y).add(a.position);
+      const slot=bed.side===1?1-i:i;
+      const target=chest.clone().add(v(slot?.154:-.147,.011,slot?-.17*bed.side:.17*bed.side));
+      const contact=ease((age-(i?3880:3420))/1300)*(1-ease((age-8840)/740));
+      return dock.lerp(carry,undock).lerp(target,contact);
+    });
+    this.reach(model,contacts.map(p=>p.clone().add(v(0,.077,0))),grip,.72*turn,
+      {shift:.08+.24*turn,drop:.06+.12*turn,inward:.08,curl:.83,fit:true});
+    model.paddles.forEach((part,i)=>{
+      part.visible=true;part.position.copy(contacts[i]);part.rotation.y=a.rotation.y;
+      unit.paddles[i].visible=false;
+      for(const wire of model.leads[i])wire.visible=true;
+      connectIcuCable(model.leads[i],unit.group.localToWorld(v(0,1.38,.15)),part.position,.22);
+    });
   }
   poseCompression(model,sternum,cpr){
     const beat=Math.sin(Math.PI*cpr.phase),a=model.avatar,u=a.userData;
@@ -622,37 +762,71 @@ export class IcuView {
   reach(model,contacts,weight,lean,options={}){
     if(weight<=0)return;
     const a=model.avatar,u=a.userData;
-    const {shift=.19,drop=.085,feet=[[-.15,0,0],[.15,0,0]],weights,curl=.36,inward=0,flat=false,indexPoint=0}=options;
+    const {shift=.19,drop=.085,feet=[[-.15,0,0],[.15,0,0]],weights,curl=.36,inward=0,flat=false,indexPoint=0,fit=false,handDirection,handDirections,handNormals}=options;
     u.upperBodyRig.position.set(0,0,0);u.upperBodyRig.quaternion.identity();
     u.body.position.z=shift*weight;
     this.applyHands(a,{weight,handWeight:0,drop,leanX:lean,feet});
     u.upperBodyRig.updateWorldMatrix(true,false);
+    if(fit){
+      const adjust=v(),limit=UPPER_ARM+FOREARM-.014;
+      const vectors=contacts.map((point,i)=>{
+        if(!point||(weights?.[i]??1)*weight<.22)return null;
+        const shoulder=u.armJoints[i].shoulder.position.clone();
+        shoulder.x-=Math.sign(shoulder.x)*inward*weight*(weights?.[i]??1);
+        return point.clone().sub(u.upperBodyRig.localToWorld(shoulder));
+      });
+      for(let pass=0;pass<5;pass++)for(const vector of vectors){
+        if(!vector)continue;
+        const remaining=vector.clone().sub(adjust),distance=remaining.length();
+        if(distance<=limit)continue;
+        adjust.addScaledVector(remaining,(distance-limit)/distance);
+        adjust.y=THREE.MathUtils.clamp(adjust.y,-.30,.04);
+        adjust.clampLength(0,.56);
+      }
+      if(adjust.lengthSq()>.00001){
+        const grounded=u.ankles.map(ankle=>ankle.getWorldPosition(v()));
+        const base=u.body.getWorldPosition(v()).addScaledVector(adjust,weight);
+        u.body.position.copy(u.body.parent.worldToLocal(base));
+        u.legs.forEach((leg,i)=>{
+          const target=u.body.worldToLocal(grounded[i]);
+          const [thigh,knee,shin]=solveTwoBone(leg.position,target,forward,this.rig.thigh,this.rig.shin);
+          leg.quaternion.copy(thigh);u.knees[i].quaternion.copy(knee);u.ankles[i].quaternion.copy(shin).invert();
+        });
+      }
+    }
     const inverse=u.upperBodyRig.getWorldQuaternion(new THREE.Quaternion()).invert();
-    const distal=v(0,0,1).applyAxisAngle(up,a.rotation.y).applyQuaternion(inverse);
+    const distal=(handDirection?.clone()??v(0,0,1).applyAxisAngle(up,a.rotation.y)).applyQuaternion(inverse);
     const dorsal=up.clone().applyQuaternion(inverse);
-    const hands=contacts.map(point=>{
+    const hands=contacts.map((point,i)=>{
       if(!point)return null;
       const wrist=u.upperBodyRig.worldToLocal(point.clone());
-      return flat?[...wrist,...distal,...dorsal,curl]:[...wrist,0,-.70,.71,0,.71,.70,curl];
+      if(handDirections)return [...wrist,...handDirections[i].clone().applyQuaternion(inverse),
+        ...(handNormals?handNormals[i].clone().applyQuaternion(inverse):dorsal),curl];
+      return flat||handDirection?[...wrist,...distal,...dorsal,curl]:[...wrist,0,-.70,.71,0,.71,.70,curl];
     });
     this.applyHands(a,{weight:0,handWeight:weight,handWeights:weights,hands,indexPoint,
       shoulderIn:[inward,inward],elbowPoles:[[-1,-.4,.15],[1,-.4,.15]]});
     u.actionPoseApplied=true;
   }
-  paintTv(media){
-    const c=this.tvTexture.image,g=c.getContext('2d');
-    g.fillStyle='#132532';g.fillRect(0,0,c.width,c.height);
-    g.fillStyle='#b5e3dc';g.textAlign='center';g.font='bold 31px Arial';g.fillText('RẠP T1',256,112);
-    g.fillStyle='#dee9ee';g.font='21px Arial';
-    g.fillText(media?.title||'Chờ nội dung từ màn chiếu',256,169,462);this.tvTexture.needsUpdate=true;
-  }
-  setTvMedia(media){
-    const key=media?.id??media?.url??null;
-    if(key===this.mediaKey)return;
-    this.mediaKey=key;this.paintTv(media);
-  }
   setVideo(texture){
-    for(const {tv} of this.beds.values()){tv.material.map=texture??this.tvTexture;tv.material.needsUpdate=true;}
+    if(texture&&this.embedTv)this.updateEmbed(false);
+    if(this.nativeTexture!==texture){this.nativeTexture=texture;this.nativeUnavailable=false;}
+    this.refreshTvTexture();
+  }
+  setNativeUnavailable(value){
+    this.nativeUnavailable=value;
+    this.refreshTvTexture();
+  }
+  refreshTvTexture(){
+    const video=this.nativeTexture?.image;
+    const texture=video&&video.readyState>=2&&!video.ended&&!video.error&&!this.nativeUnavailable?this.nativeTexture:null;
+    if(this.tvMap===texture)return;
+    this.tvMap=texture;
+    for(const {tv} of this.beds.values()){
+      tv.material.map=texture;
+      tv.material.color.setHex(texture?0xffffff:0x000000);
+      tv.material.needsUpdate=true;
+    }
   }
   findFocusTv(){
     const world=this.world,avatar=world.local;
@@ -675,18 +849,26 @@ export class IcuView {
     const world=this.world,object=world.cinemaSurfaceObject,screen=world.cinemaScreenMesh;
     if(!object||!screen)return;
     let tv=null;
-    if(inside&&world.cssActive&&!world.cinemaVideoTexture){
-      const camera=world.camera,look=camera.getWorldDirection(v()),origin=camera.position;
+    const player=world.cinemaSurface?.querySelector('#youtubePlayer iframe');
+    const showingMedia=player&&world.cinemaSurface.querySelector('#videoPlaceholder')?.classList.contains('hidden');
+    if(inside&&world.cssActive&&!world.cinemaVideoTexture&&showingMedia&&this.embedAvailable){
+      const camera=world.camera,origin=camera.position,ray=this.embedRay??=new THREE.Raycaster();
+      camera.updateMatrixWorld();
+      tv=this.focus?.tv??null;
       let best=Infinity;
-      for(const model of this.beds.values()){
-        const p=model.tv.position,delta=p.clone().sub(origin),distance=delta.length();
-        if(distance>8.8||distance>best||look.dot(delta.normalize())<.28||origin.z-model.tv.position.z===0)continue;
-        const front=forward.clone().applyAxisAngle(up,model.tv.rotation.y);
-        if(front.dot(origin.clone().sub(p))<=0)continue;
-        tv=model.tv;best=distance;
+      if(!tv)for(const {tv:screen} of this.beds.values()){
+        const p=screen.position,delta=p.clone().sub(origin),distance=delta.length();
+        if(distance>8.8||Math.cos(screen.rotation.y)*(origin.z-p.z)<.12)continue;
+        const ndc=p.clone().project(camera);
+        if(ndc.z<=0||ndc.z>=1||Math.abs(ndc.x)>1||Math.abs(ndc.y)>1)continue;
+        const score=Math.hypot(ndc.x,ndc.y)+distance*.035-(screen===this.embedTv ? .13:0);
+        if(score>=best)continue;
+        ray.set(origin,delta.normalize());ray.far=distance-.07;
+        if(ray.intersectObjects(world.cameraObstacles,false).length)continue;
+        tv=screen;best=score;
       }
-      if(this.focus?.tv)tv=this.focus.tv;
     }
+    world.cinemaSurface?.classList.toggle('icu-tv-surface',inside);
     if(this.embedTv===tv)return;
     if(this.embedTv){
       const m=this.embedTv.material;m.opacity=1;m.blending=THREE.NormalBlending;m.needsUpdate=true;
@@ -699,6 +881,29 @@ export class IcuView {
     }else{
       object.position.copy(screen.position);object.rotation.copy(screen.rotation);object.scale.setScalar(.01);
     }
+  }
+  poseReception(model,time){
+    const {avatar:a,item}=model,u=a.userData,y=ICU_RECEPTION.workY;
+    const t=((time+item.seat.z*320)%8400)/8400;
+    const mouse=ease((t-.67)/.09)*(1-ease((t-.89)/.11));
+    const distal=v(-.94,-.34,0).normalize(),handY=distal.clone().negate();
+    const dorsal=up.clone().addScaledVector(handY,-up.dot(handY)).normalize();
+    const handX=v().crossVectors(handY,dorsal);
+    const orientation=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(handX,handY,dorsal));
+    const inverse=u.upperBodyRig.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const localDistal=distal.clone().applyQuaternion(inverse),localDorsal=dorsal.clone().applyQuaternion(inverse);
+    const fingerPoses=[0,1].map(i=>({curl:[0,1,2,3,4].map(j=>.27+.14*Math.sin(time*.019+i*2.2+j*1.84)*(1-(i===1?mouse:0)))}));
+    const fingers=[-1,1].map((side,i)=>{
+      const stroke=Math.sin(time*.019+i*2.2);
+      const target=v(ICU_RECEPTION.keysX+.015*stroke,y+.039+.012*(1-stroke),item.seat.z+side*.10);
+      if(i===1)target.lerp(v(ICU_RECEPTION.keysX,y+.046,item.seat.z+.31),mouse);
+      const digit=u.armJoints[i].fingers[0],curl=fingerPoses[i].curl[0];
+      const finger=v(0,-.0315,0).applyAxisAngle(v(1,0,0),-curl*1.10).add(digit.tip.position)
+        .applyAxisAngle(v(1,0,0),-curl*.82).add(digit.base.position);
+      const local=u.upperBodyRig.worldToLocal(target.sub(finger.applyQuaternion(orientation)));
+      return [...local,...localDistal,...localDorsal,.25];
+    });
+    this.applyHands(a,{weight:0,handWeight:1,hands:fingers,fingerPoses,shoulderIn:[.08,.08]});
   }
   unlockAudio(){
     if(!window.AudioContext)return;
@@ -721,39 +926,48 @@ export class IcuView {
     const world=this.world,local=world.local;
     if(!local)return;
     const inside=inIcu(local.position.x,local.position.z),atDoor=local.position.x>13.6&&Math.abs(local.position.z-ICU_ENTRY_Z)<4.9;
+    this.refreshTvTexture();
     if(now-(this.embedCheckedAt??-Infinity)>80){this.embedCheckedAt=now;this.updateEmbed(inside);}
     for(const light of this.lights)light.visible=inside||atDoor;
     if(!inside&&!atDoor)return;
+    world.camera.updateMatrixWorld();
+    this.cameraProjection.multiplyMatrices(world.camera.projectionMatrix,world.camera.matrixWorldInverse);
+    this.bayFrustum.setFromProjectionMatrix(this.cameraProjection);
+    this.useVisibility=true;
     const time=this.time(now),alarms=[];
     let heartbeat=0;
-    this.bagDriven=new Set();this.defibDriven=false;this.cartSound=0;
-    for(const id of ICU_BAG_IDS)this.gear[id].bag.scale.set(.14,.12,.26);
+    this.bagDriven=new Set();
+    this.updateEquipment(time,dt);
+    for(const id of ICU_BAG_IDS)this.gear[id].bag.morphTargetInfluences[0]=0;
     for(const model of this.beds.values()){
+      model.bay.visible=this.bayFrustum.intersectsSphere(model.bounds);
       if(model.prepMotion)model.control.scale.setScalar(1);
       model.prepMotion=null;
+      model.pen.visible=true;
     }
     for(const [id,actor] of this.staff){
       const state=this.staffState.get(id),p=this.patients.get(state?.bed),bed=icuBed(state?.bed);
       this.poseStaff(actor,state,p,bed,now,dt);
     }
-    if(!this.defibDriven){
-      const position=icuCartPosition(this.state,time);
-      this.gear.defib.group.position.set(position.x,0,position.z);
-      this.gear.defib.group.rotation.y=position.rotation??0;
-    }
     for(const id of ICU_BAG_IDS)if(!this.bagDriven.has(id)){
-      const bag=this.gear[id],site=ICU_GEAR[id];bag.group.position.set(site.x,0,site.z);bag.group.rotation.y=0;
+      const bag=this.gear[id],source=icuBagHome(id),index=source==='backup'?1:3,unit=this.supplies[source];
+      const supply=source==='backup'?this.state?.backup:this.state?.carts?.[source];
+      bag.group.visible=unit.drawers[index].inside.visible&&icuSupplyStored(supply?.inventory?.find(slot=>slot.id===id),time);
+      if(bag.group.visible){
+        bag.group.position.copy(this.supplyItemPoint(source,index,id));
+        bag.group.rotation.y=unit.group.rotation.y;
+      }
     }
     for(const b of ICU_BEDS){
       const model=this.beds.get(b.id),p=this.patients.get(b.id),distance=world.camera.position.distanceTo(model.monitor.position);
-      if((model.lastOwner||p)&&distance<22){
+      if((model.lastOwner||p)&&distance<22&&model.bay.visible){
         this.updateAttachments(b,model,p,time,this.patientPoints(b,p));model.lastOwner=p?.owner;
       }else if(!model.placed){
         this.updateAttachments(b,model,null,time,this.patientPoints(b,null));model.placed=true;
       }
       if(!p&&model.shoeOwner)this.clearFootwear(model);
-      if(distance<20||!p)this.deformBed(b,model,p,time,distance<9);
-      if(distance<24)this.updateBedRoomProps(b,model,p,time,dt);
+      if(model.bay.visible&&(distance<20||!p))this.deformBed(b,model,p,time,distance<9);
+      if(model.bay.visible&&distance<24)this.updateBedRoomProps(b,model,p,time,dt);
       const powered=p&&(p.attachments&32)&&p.phase!=='leaving';
       const sincePower=time-(p?.powerAt??0);
       model.booting=Boolean(powered&&sincePower<ICU_MONITOR_BOOT_MS);
@@ -764,7 +978,7 @@ export class IcuView {
         data.cuff=Boolean(p.attachments&4)&&time>=(p.pressureAt??0);
       }
       const cadence=distance<8?1000/ICU_CONFIG.monitorHz:distance<15?240:650;
-      if(now-(model.drawnAt??-Infinity)>cadence&&distance<23){
+      if(model.bay.visible&&now-(model.drawnAt??-Infinity)>cadence&&distance<23){
         drawMonitor(model,data,time,time-(p?.enteredAt??time));model.drawnAt=now;
       }
       if(inside&&distance<11){
@@ -798,7 +1012,8 @@ export class IcuView {
       const map=model.board.material.map,g=map.image.getContext('2d');
       g.fillStyle='#e2eeec';g.fillRect(0,0,512,104);
       g.textAlign='left';g.textBaseline='middle';g.fillStyle='#214253';g.font='19px Arial';
-      const lines=board?['Tên '+board.name,'Giới tính '+board.gender,'Tiền sử bệnh tim · Mô phỏng']:['Giường '+b.id.padStart(2,'0')+' · Trống'];
+      const lines=board?['Tên: '+board.name,'Giới tính: '+board.gender,'Tình trạng: Tiền sử bệnh tim, dễ tái phát khi xem T1 đánh.']:
+        ['Giường '+b.id.padStart(2,'0')+' · Trống'];
       lines.slice(0,board?.lines??1).forEach((line,i)=>g.fillText(line,16,24+i*28,474));
       map.needsUpdate=true;
     }
@@ -828,7 +1043,53 @@ export class IcuView {
     gain.gain.exponentialRampToValueAtTime(.0005,time+duration);
     osc.connect(gain);gain.connect(ctx.destination);osc.start(time);osc.stop(time+duration);
   }
-  dispose(){for(const model of this.beds.values())this.clearFootwear(model);if(this.audio)this.audio.close().catch(()=>{});}
+  updateEquipment(time,dt){
+    this.cartSound=0;
+    for(const [id,model] of Object.entries(this.supplies)){
+      const state=id==='backup'?this.state?.backup:this.state?.carts?.[id];
+      if(model.wheels){
+        const point=icuCartPosition(this.state,time,id),position=model.group.position;
+        const dx=point.x-position.x,dz=point.z-position.z,distance=Math.hypot(dx,dz);
+        position.set(point.x,0,point.z);model.group.rotation.y=point.rotation;
+        if(distance>.001&&distance<2.5){
+          const yaw=shortestAngleDelta(point.rotation,Math.atan2(dx,dz));
+          for(const {caster,axle} of model.wheels){
+            caster.rotation.y+=shortestAngleDelta(caster.rotation.y,yaw)*Math.min(1,dt*12);
+            axle.rotation.x=(axle.rotation.x+distance/.065)%(Math.PI*2);
+          }
+          this.cartSound=Math.max(this.cartSound,Math.max(0,1-this.world.camera.position.distanceTo(position)/8));
+        }
+        for(const paddle of model.paddles)paddle.visible=true;
+        const device=state?.device,mode=device&&time>=device.powerAt?
+          time>=device.energyAt?`${device.energy} J`:'Đang khởi động':'';
+        if(mode!==model.displayMode){
+          model.displayMode=mode;
+          const map=model.display.material.map,canvas=map.image,g=canvas.getContext('2d');
+          g.fillStyle='#09101b';g.fillRect(0,0,256,132);
+          if(mode){
+            g.fillStyle='#c5eddb';g.font=mode.endsWith('J')?'bold 54px Arial':'24px Arial';
+            g.textAlign='center';g.fillText(mode,128,77);
+            g.font='14px Arial';g.fillText('MÔ PHỎNG',128,112);
+          }
+          map.needsUpdate=true;
+        }
+      }
+      for(const [index,part] of model.drawers.entries()){
+        const amount=icuDrawerAmount(state?.drawers[index],time);
+        part.drawer.position.z=amount*(id==='backup'?.38:.36);
+        part.inside.visible=amount>.075;
+      }
+      for(const slot of state?.inventory??[]){
+        const syringe=model.drawers[slot.drawer].syringes?.[slot.size];
+        if(syringe)syringe.visible=icuSupplyStored(slot,time);
+      }
+    }
+  }
+  dispose(){
+    this.updateEmbed(false);
+    for(const model of this.beds.values())this.clearFootwear(model);
+    if(this.audio)this.audio.close().catch(()=>{});
+  }
 }
 
 function restoreFeet(u){

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createIcuSystem} from '../icu-system.js';
 import {findWalkPath} from '../public/js/shared.js';
-import {ICU_BEDS,ICU_BOUNDS,ICU_ENTRY_Z,ICU_STAFF,ICU_GEAR,icuPathBlocked,icuEquipmentBlocked,icuCartPosition,icuBedMotion,icuBedFootwear,ICU_BED_TIMING,ICU_DECK_TRAVEL,planIcuBedApproach} from '../public/js/t1-icu-layout.js';
+import {ICU_BEDS,ICU_BOUNDS,ICU_ENTRY_Z,ICU_STAFF,ICU_CART_IDS,ICU_SUPPLIES,icuBagHome,icuDrawerAmount,icuSupplyOffset,icuSupplyStored,
+  sampleIcuTransport,icuPathBlocked,icuEquipmentBlocked,icuCartPosition,icuBedMotion,icuBedExit,icuBedFootwear,ICU_BED_TIMING,ICU_DECK_TRAVEL,planIcuBedApproach} from '../public/js/t1-icu-layout.js';
 import {T1_DOOR_OPEN_ANGLE,initialT1DoorStates,t1DoorsBlock} from '../public/js/t1-doors.js';
 import {ICU_CONFIG,ICU_PREP,ICU_EXAM,ICU_EXAM_MS,ICU_CUFF_READ_MS,icuExamFrame,icuPrepProgress,icuCpr,icuCprActive,icuCprTime,icuVitals} from '../public/js/t1-icu-simulation.js';
 
@@ -77,6 +78,41 @@ test('reservations, staged attachments, cancellation and leaving enforce exclusi
   assert.equal(system.get(other),undefined);
 });
 
+test('ICU patients use the nearest accessible transfer side and exit on that side',()=>{
+  for(const bed of ICU_BEDS){
+    for(const side of [-1,1]){
+      const from=icuBedExit(bed,side);
+      const approach=planIcuBedApproach(bed,from);
+      assert.equal(approach.side,side);
+      const patient={from,approach,enteredAt:1000};
+      const seated=icuBedMotion(bed,patient,1000+approach.ms+ICU_BED_TIMING.seated-ICU_BED_TIMING.approach);
+      assert.equal(Math.sign(seated.x-bed.x),side);
+      assert.equal(seated.rotation,side*Math.PI/2);
+      const end=icuBedMotion(bed,{...patient,exitAt:14000},14000+ICU_BED_TIMING.exit);
+      assert.equal(end.x,from.x);
+      assert.equal(end.z,from.z);
+    }
+  }
+  const bed=ICU_BEDS[0],from=icuBedExit(bed,-1);
+  const leftTransfer=(x,z)=>Math.abs(x-from.x)<.3&&Math.abs(z-(bed.z-.54*bed.side))<.25;
+  assert.equal(planIcuBedApproach(bed,from,leftTransfer)?.side,1);
+  assert.equal(planIcuBedApproach(bed,from,(x,z)=>leftTransfer(x,z)||Math.abs(z-(bed.z-.54*bed.side))<.25),null);
+});
+
+test('a curtain that closes during a walk cancels the reservation at the last safe position',()=>{
+  const s=session(),bed=ICU_BEDS[0],player=s.add('visitor',bed);
+  const start={x:bed.x+2.21,z:bed.z-.54*bed.side};
+  Object.assign(player,start);
+  const guest={id:'guest',...bed.tasks.curtain,y:0};
+  assert.equal(s.system.toggleCurtain(guest,bed.id).ok,true);
+  s.advance(650);
+  assert.equal(s.system.reserve(player,bed.id).ok,true);
+  assert.equal(s.system.get(player).approach.side,1);
+  s.advance(670);
+  assert.equal(s.system.get(player),undefined);
+  assert.deepEqual({x:player.x,z:player.z},start);
+});
+
 test('emergencies queue per patient, deliver simulation shocks only on eligible rhythms and recover',()=>{
   const config={...ICU_CONFIG,arrestRhythms:['vf','asystole']},s=session(config),{system}=s;
   const a=s.add('a',ICU_BEDS[0]),b=s.add('b',ICU_BEDS[7]);
@@ -92,7 +128,10 @@ test('emergencies queue per patient, deliver simulation shocks only on eligible 
   assert.ok(states.some(p=>p.owner===b.id&&p.phase==='defib1'&&p.defib?.checked&&!p.defib?.shockAt));
   assert.ok(states.some(p=>p.owner===a.id&&p.phase==='amio1'&&p.dialogue));
   assert.ok(states.some(p=>p.owner===b.id&&p.phase==='amio1'&&!p.dialogue));
-  for(const packet of s.packets)assert.ok(packet.patients.filter(p=>p.gear?.defib).length<=1);
+  for(const packet of s.packets){
+    const assigned=packet.patients.filter(p=>p.defib).map(p=>p.defib.cartId);
+    assert.equal(new Set(assigned).size,assigned.length);
+  }
   s.until(()=>system.snapshot().staff.every(actor=>actor.bed===null));
 });
 
@@ -102,6 +141,11 @@ test('the CPR clock emits 30 compressions and two separate ventilation beats per
   assert.deepEqual(icuCpr(start+c*30,start),{cycles:0,compressions:30,ventilations:0,ventilation:true,phase:0});
   assert.equal(icuCpr(start+c*30+v,start).phase,0);
   assert.deepEqual(icuCpr(start+c*30+v*2,start),{cycles:1,compressions:30,ventilations:2,ventilation:false,phase:0});
+  const waiting={cprSince:start,bagRetryAt:start+c*30,gear:{}};
+  const after=start+c*30+v*4;
+  assert.equal(icuCpr(icuCprTime(waiting,after),start).ventilations,0);
+  const handover={...waiting,handoverAt:after};
+  assert.equal(icuCprActive(handover,after+100),false);
 });
 
 test('defibrillator is returned continuously after a patient leaves during rhythm analysis',()=>{
@@ -118,17 +162,18 @@ test('defibrillator is returned continuously after a patient leaves during rhyth
   assert.equal(icuCprTime(patient,checkAt),icuCprTime(patient,clearAt));
   assert.equal(icuCprActive(patient,resumeAt),true);
   assert.ok(system.blocks(bed.tasks.cart.x,bed.tasks.cart.z,.31));
-  const before=icuCartPosition(system.snapshot(),s.now());
+  const id=patient.cartId,home=ICU_SUPPLIES[id];
+  const before=icuCartPosition(system.snapshot(),s.now(),id);
   assert.equal(system.leave(player).ok,true);
   let last=before;
   s.until(()=>{
-    const cart=icuCartPosition(system.snapshot(),s.now());
+    const cart=icuCartPosition(system.snapshot(),s.now(),id);
     assert.ok(Math.hypot(cart.x-last.x,cart.z-last.z)<1.5,'cart jumped between positions');
     last=cart;
-    return Math.hypot(cart.x-ICU_GEAR.defib.x,cart.z-ICU_GEAR.defib.z)<.015;
+    return Math.hypot(cart.x-home.x,cart.z-home.z)<.015;
   });
   s.until(()=>!system.get(player));
-  assert.ok(system.blocks(ICU_GEAR.defib.x,ICU_GEAR.defib.z,.31));
+  assert.ok(system.blocks(home.x,home.z,.31));
 });
 
 test('the monitor reports signal loss and updates cuff values on a measurement interval',()=>{
@@ -138,6 +183,10 @@ test('the monitor reports signal loss and updates cuff values on a measurement i
   assert.ok(second.hr>first.hr);
   assert.ok(third.sys<second.sys);
   assert.equal(icuVitals({...patient,condition:'arrest',rhythm:'pea'},6000).signal,false);
+  const flat=icuVitals({...patient,condition:'arrest',rhythm:'asystole'},6000);
+  assert.equal(flat.hr,0);
+  assert.equal(flat.flatEcg,true);
+  assert.equal(icuVitals({...patient,condition:'arrest',rhythm:'vf'},6000).flatEcg,false);
 });
 
 test('bed motion lowers the deck at both seated phases and transfers each shoe independently',()=>{
@@ -189,7 +238,7 @@ test('preparation publishes three individual ECG transfers before monitor activa
   system.reserve(player,bed.id);
   s.until(()=>system.get(player)?.phase==='preparing');
   assert.equal(system.get(player).attachments,0);
-  const actor=system.snapshot().staff.find(n=>n.bed===bed.id);
+  const actor=system.snapshot().staff.find(n=>n.id===system.get(player).staff.nurse);
   const events=actor.track.filter(t=>t.action.startsWith('prep:')).map(t=>{
     const clip=ICU_PREP.find(c=>'prep:'+c.id===t.action);
     assert.ok(clip.grab<clip.lift&&clip.lift<clip.contact&&clip.contact<clip.attach&&clip.attach<clip.release);
@@ -245,13 +294,83 @@ test('ten occupied beds share four complete teams and two reserve pairs without 
   assert.ok(Object.values(system.get(players[4]).staff).every(id=>!byId.get(id).reception));
   assert.ok(Object.values(system.get(players[5]).staff).every(id=>byId.get(id).reception));
   assert.ok(players.slice(6).every(p=>system.get(p).phase==='emergencyQueue'));
+  assert.deepEqual(Object.keys(all.carts),ICU_CART_IDS);
+  assert.equal(new Set(players.slice(0,4).map(p=>system.get(p).cartId)).size,4);
+  assert.ok(players.slice(4,6).every(p=>!system.get(p).cartId));
   const prior={...system.get(players[4]).staff};
   s.until(()=>system.get(players[4]).phase==='nurseSupport');
   assert.ok(system.get(players[4]).cprSince>0);
+  assert.equal(icuBagHome(system.get(players[4]).gear.bag),'backup');
+  s.until(()=>system.get(players[5]).events.some(event=>event.resource.startsWith('syringe:backup:')));
   s.until(()=>!!system.get(players[4]).staff.d1,240000);
   assert.notEqual(system.get(players[4]).staff.assistant,prior.assistant);
   assert.equal(system.get(players[4]).staff.nurse,prior.nurse);
   assert.ok(system.get(players[4]).cprSince>0);
+  const transfer=system.snapshot().carts[system.get(players[4]).cartId];
+  assert.ok(transfer.transport.points[0].x<ICU_SUPPLIES[transfer.id].x-1,'Direct transfer begins beside the previous bed');
+  assert.ok(s.packets.some(packet=>Object.values(packet.carts).every(cart=>cart.phase==='bedside')));
+});
+
+test('inspectable drawers keep their contents parked and cannot be opened on assigned carts',()=>{
+  const s=session(),{system}=s,id=ICU_CART_IDS[0],front=icuSupplyOffset(ICU_SUPPLIES[id],0,.92);
+  const player={id:'visitor',...front,y:0};
+  assert.equal(system.toggleSupply(player,id,3).ok,true);
+  assert.equal(icuDrawerAmount(system.snapshot().carts[id].drawers[3],s.now()+500),1);
+  s.advance(500);
+  assert.equal(system.toggleSupply(player,id,3).ok,true);
+  assert.equal(icuDrawerAmount(system.snapshot().carts[id].drawers[3],s.now()+500),0);
+  assert.equal(icuBagHome('bag5'),'backup');
+  const patient=s.add('a',ICU_BEDS[0]);
+  assert.equal(system.reserve(patient,'1').ok,true);
+  s.until(()=>system.get(patient).ready);
+  assert.equal(system.condition(patient,'shock').ok,true);
+  s.until(()=>system.get(patient).cartId===id);
+  assert.equal(system.toggleSupply(player,id,3).error,'ICU_EQUIPMENT_BUSY');
+});
+
+test('a crash cart and its nurse wait together when a player enters the planned route',()=>{
+  const s=session(),patient=s.add('patient',ICU_BEDS[0]);
+  assert.equal(s.system.reserve(patient,'1').ok,true);
+  s.until(()=>s.system.get(patient).ready);
+  assert.equal(s.system.condition(patient,'shock').ok,true);
+  s.until(()=>!!s.system.get(patient).cartId);
+  const id=s.system.get(patient).cartId,cart=()=>s.system.snapshot().carts[id];
+  const transport=cart().transport;
+  const scheduledEnd=transport.end;
+  s.until(()=>s.now()>=transport.start+520);
+  const obstruction=sampleIcuTransport(transport,s.now()+180);
+  s.room.players.set('visitor',{id:'visitor',x:obstruction.x,z:obstruction.z});
+  s.advance(150);
+  assert.ok(cart().transport.holdAt!==undefined);
+  const held=icuCartPosition(s.system.snapshot(),s.now(),id);
+  s.advance(1400);
+  assert.deepEqual(icuCartPosition(s.system.snapshot(),s.now(),id),held);
+  s.room.players.delete('visitor');
+  s.advance(100);
+  assert.equal(cart().transport.holdAt,undefined);
+  assert.ok(cart().transport.end>scheduledEnd);
+  s.until(()=>cart().phase==='bedside');
+});
+
+test('reserving a bag keeps it in its drawer until pickup, and canceling before contact releases it in place',()=>{
+  const s=session(),{system}=s,player=s.add('patient',ICU_BEDS[0]);
+  assert.equal(system.reserve(player,'1').ok,true);
+  s.until(()=>system.get(player).ready);
+  assert.equal(system.condition(player,'arrest').ok,true);
+  s.until(()=>!!system.get(player).gear.bag);
+  const {cartId,gear}=system.get(player);
+  const slot=()=>system.snapshot().carts[cartId].inventory.find(item=>item.id===gear.bag);
+  const id=gear.bag,allocation=slot();
+  assert.equal(allocation.bed,'1');
+  assert.equal(allocation.nurse,system.get(player).staff.nurse);
+  assert.equal(allocation.stored,true);
+  assert.equal(icuSupplyStored(allocation,allocation.pickupAt-1),true);
+  assert.equal(icuSupplyStored(allocation,allocation.pickupAt),false);
+  assert.equal(system.condition(player,'normal').ok,true);
+  const final=system.snapshot();
+  assert.equal(final.resources[id],undefined);
+  assert.equal(final.carts[cartId].inventory.find(item=>item.id===id).stored,true);
+  assert.ok(!final.staff.find(actor=>actor.id===allocation.nurse).track.some(step=>step.gear===id));
 });
 
 test('the board provides only an in-game identity to a nearby player and curtains expose a timed state',()=>{
