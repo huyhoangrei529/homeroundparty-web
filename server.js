@@ -1,20 +1,21 @@
-import { MongoClient } from 'mongodb';
+import {makeTowerState,loadTowerState,commandTowerState} from './tower-playback.js';
+import {towerTargets} from './public/js/tower-state.js';
 import express from 'express';
 import http from 'node:http';
 import { Server } from 'socket.io';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import {installGoogleAuth} from './google-auth.js';
 import {createChatFilter} from './chat-filter.js';
 import {createGeminiReviewer} from './gemini-moderation.js';
 import {inspectHlsMetadata} from './hls-metadata.js';
-import {defaultHostPlayback,planCinemaAction,applyMediaObservation,currentPlaybackPosition} from './cinema-playback.js';
+import {defaultHostPlayback,planCinemaAction,planCinemaCompletion,planCinemaReplay,applyMediaObservation,currentPlaybackPosition} from './cinema-playback.js';
 import {createModeration,OWNER_EMAIL,trustedClientIp} from './moderation.js';
 import { clampPosition, cinemaFloorHeight, isIndoorStageBlocked, isOutdoorStageBlocked, isOutdoorBarBlocked, isOutdoorRailBlocked, isValidVideoId, cleanText, SEAT_IDS, OUTDOOR_BAR_STOOL_IDS, normalizeSeatId, seatPosition, seatSittingPosition, seatStandingPosition, roomSpawnPosition, isWithinSeatRange, OUTDOOR_FLOOR_HALF_WIDTH, OUTDOOR_DECK_START, OUTDOOR_DECK_END, OUTDOOR_WORLD_MIN_X, CINEMA_ROOM_IDS, GATHERING_SEAT_IDS, GATHERING_BOUNDS, PLAZA_CHARACTER_HEIGHT, OUTDOOR_BAR_AWNING_Y, gatheringBlocked, gatheringFloorHeight, outdoorGroundHeight, isOutdoorRockBlocked, plazaBenchPosition, plazaFurnitureBlocked, INDOOR_REAR_WALL_Z, INDOOR_ROW_J_REAR_OFFSET, PLAZA_INTERACTIVE_HALF, PLAZA_FRONT_BOUNDARY, PLAZA_REAR_WALK_LIMIT } from './public/js/shared.js';
-import { detectMediaSource, validMediaUrl } from './public/js/media-sources.js';
+import { detectMediaSource, officialEmbedUrl, validMediaUrl } from './public/js/media-sources.js';
 import { ACTION_DURATIONS, isSeatedGesture, entersSeatActionSpace } from './public/js/avatar-actions.js';
 import {createEventEquipment} from './event-equipment.js';
 import {EVENT_ITEMS} from './public/js/event-items.js';
@@ -25,7 +26,7 @@ import {createOxygenEquipment} from './oxygen-equipment.js';
 import {oxygenCanMove,t1SideRailBlocked,oxygenSeatStance} from './public/js/oxygen.js';
 import {indoorWallHalfWidth,indoorWorldFloor,indoorPostureFrontLimit,t1StageRouteBlocked} from './public/js/shared.js';
 import {CHEST_FADE,POSTURE_ACTIONS,CRAWL_SPEED,postureTimeline,postureTarget,postureBusy,postureClear,crawlRouteClear} from './public/js/character-postures.js';
-import {INDOOR_SEAT_FRONT_OFFSET,INDOOR_ROW_J_UNIT_WIDTH,OUTDOOR_SEAT_FRONT_OFFSET,OUTDOOR_SEAT_EDGE_X,OUTDOOR_ROW_J_UNIT_WIDTH,
+import {footrestAmount,footrestBlocks,INDOOR_SEAT_FRONT_OFFSET,INDOOR_ROW_J_UNIT_WIDTH,OUTDOOR_SEAT_FRONT_OFFSET,OUTDOOR_SEAT_EDGE_X,OUTDOOR_ROW_J_UNIT_WIDTH,
   OUTDOOR_BAR_CENTER_Z,OUTDOOR_BAR_COUNTER_CENTER_X,OUTDOOR_BAR_LENGTH_Z} from './public/js/shared.js';
 import {CHAIR_COLLISION_RADIUS} from './public/js/event-items.js';
 import {T1_DOORS,T1_DOOR_OPEN_ANGLE,initialT1DoorStates,t1DoorInRange,t1DoorPose,t1DoorSweepBlocked,
@@ -37,7 +38,6 @@ try {process.loadEnvFile?.();} catch (error) {if (error.code !== 'ENOENT') throw
  
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-app.set('trust proxy', 1);
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: process.env.PUBLIC_ORIGIN || true }, pingInterval: 10000, pingTimeout: 20000 });
 const PORT = Number(process.env.PORT || 3000);
@@ -60,20 +60,8 @@ const DB_FILE = path.join(DATA_DIR, 'state.json');
 const REPORT_FILE = path.join(DATA_DIR, 'reports.json');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 let persisted = { profiles: {}, wallets: {} };
-let stateCollection = null;
-if (process.env.MONGODB_URI) {
-  const mongo = new MongoClient(process.env.MONGODB_URI);
-  await mongo.connect();
-  stateCollection = mongo.db('eparty').collection('state');
-  const doc = await stateCollection.findOne({ _id: 'main' });
-  if (doc) {
-    const { _id, ...saved } = doc;
-    persisted = { ...persisted, ...saved };
-  }
-} else {
-  try { persisted = { ...persisted, ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) }; }
-  catch(error){if(error.code!=='ENOENT')throw error;}
-}
+try { persisted = { ...persisted, ...JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) }; }
+catch(error){if(error.code!=='ENOENT')throw error;}
 let legacyReports=[];
 try{const value=JSON.parse(fs.readFileSync(REPORT_FILE,'utf8'));if(Array.isArray(value))legacyReports=value;}catch{}
 const moderation=createModeration({dir:DATA_DIR,legacyReports,
@@ -84,11 +72,6 @@ const reviewer=createGeminiReviewer({moderation});
 const chatReportsByAccount=new Map();
 
 function persist(){
-  if (stateCollection) {
-    stateCollection.updateOne({ _id: 'main' }, { $set: persisted }, { upsert: true })
-      .catch(err => console.error('Mongo persist error:', err));
-    return;
-  }
   const temporary=DB_FILE+'.'+randomUUID()+'.tmp';
   try{
     fs.writeFileSync(temporary,JSON.stringify(persisted,null,2),{flag:'wx',mode:0o600,flush:true});
@@ -97,7 +80,6 @@ function persist(){
     try{fs.unlinkSync(temporary);}catch(error){if(error.code!=='ENOENT')throw error;}
   }
 }
-
 // Allocations belong to connected sessions, so release orphaned leases at process start.
 if(persisted.chairAllocations?.length){
   persisted.chairAllocations=[];
@@ -134,6 +116,7 @@ const rooms = new Map(['plaza','gathering',...CINEMA_ROOM_IDS].map(id => [id, {
 const t1Doors=initialT1DoorStates();
 const icu=createIcuSystem({room:rooms.get(T1_CINEMA_ID),publish:state=>io.to(T1_CINEMA_ID).emit('icu:state',state),
   trackPosition:placeDoorActor,
+  approachBlocked:player=>io.to(player.id).emit('icu:approach-blocked'),
   position:(player,point)=>{
     Object.assign(player,point,{lastMoveAt:Date.now()});
     io.to(T1_CINEMA_ID).emit('icu:position',{id:player.id,...point});
@@ -271,7 +254,7 @@ setInterval(()=>{
   finishT1Doors(Date.now());
   cinemaEffects.tick(dt);
 },40).unref();
-const towerVideo={media:null,playing:false,time:0,updatedAt:Date.now(),playbackRate:1,streamStatus:'idle'};
+let towerVideo=makeTowerState();
 const roomNames = { plaza: 'Quảng trường', gathering: 'Phòng tụ họp', rap1: 'Rạp 1', rap2: 'Rạp 2', outdoor: 'Rạp ngoài trời', [T1_CINEMA_ID]:'Rạp T1' };
 const colors = ['#70d6ff','#ff70a6','#ffd670','#a0e7a0','#c7a0ff','#ff9870'];
 const rate = new Map();
@@ -324,7 +307,7 @@ function stopEmote(room,player){
   });
   player.emote=null;
 }
-function publicPlayer(p) { return { id:p.id, name:p.name, x:p.x, y:p.y, z:p.z, rotation:p.rotation, color:p.color, seated:p.seated, seatId:p.seatId, sitSpot:p.seatAction?null:p.sitSpot, avatar:p.avatar, emote:activeEmote(p), seatAction:!!p.seatAction, eventGear:p.eventGear, wheelchairId:p.wheelchairId||null, posture:p.posture??null, chest:p.chest??null }; }
+function publicPlayer(p) { return { id:p.id, name:p.name, x:p.x, y:p.y, z:p.z, rotation:p.rotation, headYaw:p.headYaw??0, headPitch:p.headPitch??0, color:p.color, seated:p.seated, seatId:p.seatId, sitSpot:p.seatAction?null:p.sitSpot, avatar:p.avatar, emote:activeEmote(p), seatAction:!!p.seatAction, eventGear:p.eventGear, wheelchairId:p.wheelchairId||null, posture:p.posture??null, chest:p.chest??null }; }
 function postureHandsBusy(player){
   return postureTarget(player.posture)!=='standing'||Boolean(player.chest?.active);
 }
@@ -426,10 +409,18 @@ function emitPlayerSeat(room,player){
   io.to(room.id).emit('player:seat',publicPlayer(player));
   emitRoom(room);
 }
+function setFootrest(room,id,extended,now=Date.now()){
+  if(!id||!CINEMA_ROOM_IDS.includes(room.id)||room.id==='outdoor')return;
+  room.footrests??={};
+  const previous=room.footrests[id];
+  if((previous?.extended??false)===extended)return;
+  room.footrests[id]={from:footrestAmount(previous,now),extended,at:now+(extended?170:210)};
+}
 function commitCinemaSeat(room,player,id){
   stopEmote(room,player);
-  if(player.seatId)room.seats[player.seatId]=null;
+  if(player.seatId&&player.seatId!==id){room.seats[player.seatId]=null;setFootrest(room,player.seatId,false);}
   room.seats[id]=player.id;
+  setFootrest(room,id,true);
   Object.assign(player,seatSittingPosition(id,room.id),{seatId:id,seated:true});
   io.to(room.id).emit('player:seat',{id:player.id,seated:true,seatId:id,x:player.x,y:player.y,z:player.z,rotation:player.rotation});
   emitRoom(room);
@@ -452,7 +443,7 @@ function leavePlayerSeat(room,player,standingOverride){
   stopEmote(room,player);
   const standing=standingOverride??(player.seatId?seatStandingPosition(player.seatId,room.id):
     player.sitSpot?plazaBenchPosition(player.sitSpot,true):null);
-  if(player.seatId)room.seats[player.seatId]=null;
+  if(player.seatId){room.seats[player.seatId]=null;setFootrest(room,player.seatId,false);}
   if(player.sitSpot)room.sits.delete(player.sitSpot);
   if(standing&&!alreadyStanding)Object.assign(player,standing);
   Object.assign(player,{seatId:null,sitSpot:null,seated:false,lastMoveAt:Date.now(),
@@ -497,6 +488,7 @@ function startSeatAction(room,socket,player,emote){
   player.seatAction=sequence;
   stopEmote(room,player);
   Object.assign(player,position,{seated:false,lastMoveAt:Date.now()});
+  setFootrest(room,player.seatId,false);
   emitPlayerSeat(room,player);
   sequence.timer=setTimeout(()=>{
     if(!current())return;
@@ -513,6 +505,7 @@ function startSeatAction(room,socket,player,emote){
     player.seatAction=null;
     player.emote=null;
     Object.assign(player,original,{lastMoveAt:Date.now()});
+    setFootrest(room,player.seatId,true);
     emitPlayerSeat(room,player);
   }
   return {ok:true,action:emote};
@@ -545,14 +538,22 @@ function hostReplacementStatus(room){
 }
 function roomSnapshot(room) {
   return { id:room.id, name:roomNames[room.id], count:room.players.size, capacity:MAX, totalSeats:Object.keys(room.seats).length, occupiedSeats:Object.values(room.seats).filter(Boolean).length, availableSeats:Object.values(room.seats).filter(x=>!x).length, hostId:room.hostId||null,
-    players:[...room.players.values()].map(publicPlayer), seats:room.seats, benches:Object.fromEntries(room.sits),
+    players:[...room.players.values()].map(publicPlayer), seats:room.seats, footrests:room.footrests??{}, benches:Object.fromEntries(room.sits),
     video:room.video, media:room.media, hostPlayback:room.hostPlayback, ...hostReplacementStatus(room),
-    playbackRevision:room.playbackRevision, serverTime:Date.now(), towerVideo:room.id==='plaza'?towerVideo:null, queue:room.queue, chat:room.chat.slice(-40), liveChat:room.liveChat.slice(-40),
+    playbackRevision:room.playbackRevision, serverTime:Date.now(), towerVideo:room.id==='plaza'?{...towerVideo,serverTime:Date.now()}:null, queue:room.queue, chat:room.chat.slice(-40), liveChat:room.liveChat.slice(-40),
     eventEquipment:eventEquipment.layout(room),effects:cinemaEffects.snapshot(room.id),
     ...(room.id===T1_CINEMA_ID?{oxygen:oxygen.snapshot(),sideDoors:t1DoorSnapshot(),icu:icu.snapshot()}:{}) };
 }
 function emitRoom(room) { io.to(room.id).emit('room:state', roomSnapshot(room)); io.emit('rooms:list', getRooms()); io.emit('presence:count',{count:[...rooms.values()].reduce((n,r)=>n+r.players.size,0)}); }
 function cinemaOpen(id){return id!==T1_CINEMA_ID||t1Settings.open;}
+const invitationDigest=token=>createHash('sha256').update(token).digest('hex');
+function validT1Invitation(token,now=Date.now()){
+  return typeof token==='string'&&/^[\w-]{43}$/.test(token)&&
+    (persisted.t1Invitations?.[invitationDigest(token)]??0)>now;
+}
+function cinemaAccess(id,account,invitation){
+  return cinemaOpen(id)||moderation.isPrivileged(account)||validT1Invitation(invitation);
+}
 function getRooms() {
   return CINEMA_ROOM_IDS.map(id=>{
     const r=rooms.get(id),totalSeats=Object.keys(r.seats).length,occupiedSeats=Object.values(r.seats).filter(Boolean).length;
@@ -569,7 +570,7 @@ function leaveRoom(socket,{notify=true}={}) {
   if(old===T1_CINEMA_ID){icu.remove(p);oxygen.onLeave(p);}
   eventEquipment.onLeave(room,p);
   if(p?.seatAction)clearSeatAction(room,p);
-  if (p?.seatId) room.seats[p.seatId] = null;
+  if (p?.seatId){room.seats[p.seatId]=null;setFootrest(room,p.seatId,false);}
   if(p?.sitSpot)room.sits.delete(p.sitSpot);
   room.players.delete(socket.id);
   if(room.hostId===socket.id)assignRoomHost(room,room.players.keys().next().value||null);
@@ -683,21 +684,12 @@ app.post('/api/admin/t1-cinema',adminRequest,(req,res)=>{
     {...t1Settings,[control]:enabled};
   try{
     moderation.saveT1Cinema(req.moderator,t1Settings,next);
-    const closing=t1Settings.open&&!next.open;
     t1Settings=next;
     const room=rooms.get(T1_CINEMA_ID);
     for(const player of room.players.values()){
       if(isT1Action(player.emote?.emote)&&!canPerformT1(room,player,player.emote.emote))stopEmote(room,player);
     }
-    if(closing){
-      for(const socket of io.sockets.sockets.values()){
-        if(socket.data.ticket?.roomId===T1_CINEMA_ID)socket.data.ticket=null;
-        if(socket.data.roomId!==T1_CINEMA_ID)continue;
-        leaveRoom(socket,{notify:false});
-        socket.emit('room:closed',{id:T1_CINEMA_ID,destination:'gathering'});
-      }
-      emitRoom(room);
-    }else io.emit('rooms:list',getRooms());
+    io.emit('rooms:list',getRooms());
     io.emit('t1:settings',t1Settings);
     res.json(t1Settings);
   }catch(error){adminError(res,error);}
@@ -795,7 +787,7 @@ app.post('/api/contact/feedback',async(req,res)=>{
     const delivery=await CONTACT_MAILER.sendMail({
       from:SMTP_FROM,
       to:CONTACT_EMAIL,
-      subject:`[eParty] Góp ý từ ${reporter.reporterName} · ${roomId}`,
+      subject:`[Homeground Party] Góp ý từ ${reporter.reporterName} · ${roomId}`,
       text:`Người gửi: ${reporter.reporterName}\nPhòng: ${roomId}\n\n${message}`
     });
     if(!delivery.accepted?.some(address=>String(address).toLowerCase()===CONTACT_EMAIL.toLowerCase()))throw new Error('CONTACT_RECIPIENT_NOT_ACCEPTED');
@@ -819,7 +811,7 @@ app.post('/api/reports',(req,res)=>{
     res.status(201).json({ok:true,id});
   }catch(error){adminError(res,error);}
 });
-function normalizeMedia(input={}){const url=String(input.url||'').slice(0,500),detected=detectMediaSource(url||input.videoId||''),requested=String(input.type||'');let type,videoId='';if(['youtube','video','livestream'].includes(detected.kind)){type=requested==='livestream'?'livestream':'video';videoId=detected.videoId;}else if(['direct','hls','webrtc','web'].includes(detected.kind)){type=detected.kind;if(!validMediaUrl(detected.url))return null;}else return null;return {id:randomUUID(),type,videoId,url:detected.url,title:cleanText(input.title,80)||'Nội dung chưa đặt tên',description:cleanText(input.description,240),createdAt:Date.now()};}
+function normalizeMedia(input={}){const url=String(input.url||'').slice(0,500),detected=detectMediaSource(url||input.videoId||''),requested=String(input.type||'');let type,videoId='';if(['youtube','video','livestream'].includes(detected.kind)){type=requested==='livestream'?'livestream':'video';videoId=detected.videoId;}else if(['direct','hls','dash','webrtc','web'].includes(detected.kind)){type=detected.kind;if(!validMediaUrl(detected.url)||type==='web'&&!officialEmbedUrl(detected.url))return null;}else return null;return {id:randomUUID(),type,videoId,url:detected.url,title:cleanText(input.title,80),titleSource:cleanText(input.title,80)?'manual':'auto',description:cleanText(input.description,240),createdAt:Date.now()};}
 function cinemaStatus(room){
   return {id:room.id,name:roomNames[room.id],video:room.video,queue:room.queue,
     hostPlayback:room.hostPlayback,...hostReplacementStatus(room),playbackRevision:room.playbackRevision,serverTime:Date.now()};
@@ -828,10 +820,11 @@ function publishPlayback(room){
   io.to(room.id).emit('cinema:state',cinemaStatus(room));
   io.emit('rooms:list',getRooms());
 }
+const youtubeMetadata=new Map();
 async function identifyCinemaMedia(payload){
   const media=normalizeMedia(payload);
   if(!media)return null;
-  media.live=['webrtc','livestream'].includes(media.type)?true:media.type==='hls'?null:false;
+  media.live=['webrtc','livestream'].includes(media.type)?true:['hls','dash'].includes(media.type)?null:false;
   if(!media.videoId)return media;
   if(new URL(media.url,'https://www.youtube.com').pathname.startsWith('/live/')){
     media.live=true;media.type='livestream';
@@ -839,14 +832,22 @@ async function identifyCinemaMedia(payload){
   const key=process.env.YOUTUBE_DATA_API_KEY;
   if(!key)return media;
   try{
-    const url=new URL('https://www.googleapis.com/youtube/v3/videos');
-    url.searchParams.set('part','snippet,contentDetails,liveStreamingDetails,status');
-    url.searchParams.set('id',media.videoId);
-    const response=await fetch(url,{headers:{'x-goog-api-key':key},redirect:'error',signal:AbortSignal.timeout(4000)});
-    if(!response.ok)return media;
-    const items=(await response.json()).items;
-    if(!Array.isArray(items))return media;
-    const item=items[0];
+    const cached=youtubeMetadata.get(media.videoId);
+    let item=cached?.expiresAt>Date.now()?cached.item:null;
+    if(!item){
+      const url=new URL('https://www.googleapis.com/youtube/v3/videos');
+      url.searchParams.set('part','snippet,contentDetails,liveStreamingDetails,status');
+      url.searchParams.set('id',media.videoId);
+      const response=await fetch(url,{headers:{'x-goog-api-key':key},redirect:'error',signal:AbortSignal.timeout(4000)});
+      if(!response.ok)return media;
+      const items=(await response.json()).items;
+      if(!Array.isArray(items))return media;
+      item=items[0];
+      if(item){
+        youtubeMetadata.set(media.videoId,{item,expiresAt:Date.now()+(item.snippet?.liveBroadcastContent==='none'?600_000:30_000)});
+        if(youtubeMetadata.size>128)youtubeMetadata.delete(youtubeMetadata.keys().next().value);
+      }
+    }
     if(!item||item.status?.embeddable===false)return {...media,unavailable:true};
     if(!cleanText(payload.title,80)&&item.snippet?.title)media.title=cleanText(item.snippet.title,80);
     media.live=item.snippet?.liveBroadcastContent==='live'||
@@ -923,6 +924,17 @@ function submitCinemaAction(room,data,getAccount,socket){
 }
 function commitCinema(room,planned){
   const {video,queue,hostPlayback,playbackRevision}=planned;
+  clearTimeout(room.replayTimer);
+  room.replayTimer=null;
+  if(video.replayAt){
+    const replayAt=video.replayAt;
+    room.replayTimer=setTimeout(()=>{
+      if(room.video.replayAt!==replayAt)return;
+      const replay=planCinemaReplay(room);
+      if(replay)commitCinema(room,replay);
+    },Math.max(0,replayAt-Date.now()));
+    room.replayTimer.unref();
+  }
   if(room.video.media?.id!==video.media?.id){
     room.mediaStartedAt=Date.now();
     room.mediaReports=new Map();
@@ -930,6 +942,7 @@ function commitCinema(room,planned){
   Object.assign(room,{video,queue,hostPlayback,playbackRevision,media:video.media});
   const retained=new Set(queue.map(item=>item.id));
   if(video.media)retained.add(video.media.id);
+  if(video.replayMedia)retained.add(video.replayMedia.id);
   for(const id of room.mediaOrigins.keys())if(!retained.has(id))room.mediaOrigins.delete(id);
   publishPlayback(room);
 }
@@ -945,8 +958,8 @@ function registerMediaObservation(room,data){
   if(finishingLive)video.time=Math.min(video.time,Math.max(0,media.duration-.1));
   commitCinema(room,{video,queue:room.queue,hostPlayback:room.hostPlayback,playbackRevision:room.playbackRevision+1});
 }
-function advanceCinema(room,now=Date.now()){
-  commitCinema(room,planCinemaAction(room,{action:'skip'},{automatic:true},now));
+function advanceCinema(room,now=Date.now(),replayEligible=true){
+  commitCinema(room,planCinemaCompletion(room,now,replayEligible));
 }
 function applyCinemaReports(room,now){
   const media=room.video.media;
@@ -959,13 +972,13 @@ function applyCinemaReports(room,now){
   const age=now-room.mediaStartedAt;
   if(age>=7000&&agreed(report=>report.failed&&(!media.live||!report.ready))){
     io.to(room.id).emit('cinema:source-error',{id:room.id,title:media.title});
-    advanceCinema(room,now);
+    advanceCinema(room,now,false);
   }else if(age>=1500&&((media.type==='livestream'&&agreed(report=>report.ended))||
       (media.type==='hls'&&media.live===true&&agreed(report=>report.ended&&report.live===false)))){
     advanceCinema(room,now);
   }else {
     const duration=reports.find(({duration})=>duration>0&&agreed(report=>Math.abs(report.duration-duration)<.65))?.duration;
-    const hls=media.type==='hls'&&media.live!==false?reports.find(report=>typeof report.live==='boolean'&&
+    const hls=['hls','dash'].includes(media.type)&&media.live!==false?reports.find(report=>typeof report.live==='boolean'&&
       (media.live===null||report.live===media.live)&&agreed(other=>other.live===report.live)):null;
     const observed=applyMediaObservation(media,{mediaId:media.id,duration,live:hls?.live,liveWindow:hls?.liveWindow})||media;
     const started=room.video.streamStatus==='connecting'&&agreed(report=>report.ready);
@@ -981,7 +994,10 @@ setInterval(()=>{
   for(const id of CINEMA_ROOM_IDS){
     const room=rooms.get(id),video=room.video;
     if(video.playing&&video.streamStatus!=='connecting'&&!video.media?.live&&video.media?.duration&&currentPlaybackPosition(video,now)>=video.media.duration){
-      advanceCinema(room,now);
+      const end=video.updatedAt+Math.max(0,video.media.duration-video.time)*1000/(video.playbackRate||1);
+      const planned=planCinemaCompletion(room,now);
+      if(planned.video.replayAt)planned.video.replayAt-=Math.max(0,now-end);
+      commitCinema(room,planned);
     }
     applyCinemaReports(room,now);
     const media=room.video.media;
@@ -1047,9 +1063,9 @@ io.on('connection', socket => {
     const roomId = typeof requestedRoom==='string' && rooms.has(requestedRoom) ? requestedRoom : 'plaza';
     const room = rooms.get(roomId);
     if (CINEMA_ROOM_IDS.includes(roomId)) {
-      if(!cinemaOpen(roomId))return ack({ok:false,error:'CINEMA_CLOSED'});
       if (!account) return ack({ok:false,error:'AUTH_REQUIRED'});
       if (socket.data.ticket?.roomId !== roomId || socket.data.ticket.expiresAt < Date.now()) return ack({ok:false,error:'TICKET_REQUIRED'});
+      if(!cinemaAccess(roomId,account,socket.data.ticket.invitation))return ack({ok:false,error:'CINEMA_CLOSED'});
     }
     if (room.players.size >= MAX && socket.data.roomId !== roomId) return ack({ok:false,error:'ROOM_FULL'});
     if(roomId!=='plaza')socket.data.ticket=null;
@@ -1108,17 +1124,42 @@ io.on('connection', socket => {
           return ack({ok:false,error:'BLOCKED'});
         }
       }
-      if(room.id!=='gathering'&&Object.keys(room.seats).some(id=>{if(room.id==='outdoor'&&OUTDOOR_BAR_STOOL_IDS.includes(id))return false;const seat=seatPosition(id,room.id),halfWidth=id.startsWith('J') ? .55 : .78;const rear=room.id!=='outdoor'&&id.startsWith('J')?INDOOR_ROW_J_REAR_OFFSET+.31:.89;return seat&&Math.abs(pos.x-seat.x)<halfWidth&&pos.z-seat.z>-.89&&pos.z-seat.z<rear;}))return ack({ok:false,error:'BLOCKED'});
+      if(room.id!=='gathering'&&Object.keys(room.seats).some(id=>{if(room.id==='outdoor'&&OUTDOOR_BAR_STOOL_IDS.includes(id))return false;const seat=seatPosition(id,room.id),halfWidth=id.startsWith('J') ? .55 : .78;const rear=room.id!=='outdoor'&&id.startsWith('J')?INDOOR_ROW_J_REAR_OFFSET+.31:.89;return seat&&Math.abs(pos.x-seat.x)<halfWidth&&((pos.z-seat.z>-.43&&pos.z-seat.z<rear)||(room.id!=='outdoor'&&footrestBlocks(seat,room.footrests?.[id],now,pos.x,pos.z)));}))return ack({ok:false,error:'BLOCKED'});
     }
     if(eventEquipment.blocksWalk(room,p,pos)||[...room.players.values()].some(other=>other!==p&&other.seatAction&&entersSeatActionSpace(p,pos,other))){
       return ack({ok:false,error:'BLOCKED'});
     }
     if(distance>.045&&p.emote&&p.emote.emote!=='jumpControl')stopEmote(room,p);
     p.x=pos.x;p.y=floorAt(room,pos.x,pos.z);p.z=pos.z;p.rotation=Number.isFinite(data.rotation)?Math.atan2(Math.sin(data.rotation),Math.cos(data.rotation)):p.rotation;p.lastMoveAt=now;
-    socket.to(room.id).volatile.emit('player:moved',{id:socket.id,x:p.x,y:p.y,z:p.z,rotation:p.rotation});
+    p.headYaw=Number.isFinite(data.headYaw)?Math.max(-.85,Math.min(.85,data.headYaw)):0;
+    p.headPitch=Number.isFinite(data.headPitch)?Math.max(-.48,Math.min(.60,data.headPitch)):0;
+    socket.to(room.id).volatile.emit('player:moved',{id:socket.id,x:p.x,y:p.y,z:p.z,rotation:p.rotation,headYaw:p.headYaw,headPitch:p.headPitch});
     if(typeof ack==='function')ack({ok:true,x:p.x,y:p.y,z:p.z});
   });
-  socket.on('ticket:buy',(data={},ack=()=>{})=>{const roomId=String(data.roomId||'');if(!CINEMA_ROOM_IDS.includes(roomId))return ack({ok:false,error:'INVALID_ROOM'});if(!cinemaOpen(roomId))return ack({ok:false,error:'CINEMA_CLOSED'});if(!googleAuth.account(socket.data.sessionKey))return ack({ok:false,error:'AUTH_REQUIRED'});const room=rooms.get(roomId);if(room.players.size>=MAX&&socket.data.roomId!==roomId)return ack({ok:false,error:'ROOM_FULL'});if(!Object.values(room.seats).some(x=>!x))return ack({ok:false,error:'SEATS_FULL'});socket.data.ticket={roomId,expiresAt:Date.now()+60000,id:randomUUID()};ack({ok:true,roomId,ticketId:socket.data.ticket.id,expiresAt:socket.data.ticket.expiresAt,price:0});});
+  socket.on('ticket:buy',(data={},ack=()=>{})=>{
+    const roomId=String(data.roomId||'');
+    if(!CINEMA_ROOM_IDS.includes(roomId))return ack({ok:false,error:'INVALID_ROOM'});
+    const account=googleAuth.account(socket.data.sessionKey);
+    if(!account)return ack({ok:false,error:'AUTH_REQUIRED'});
+    if(!cinemaAccess(roomId,account,data.invitation))return ack({ok:false,error:'CINEMA_CLOSED'});
+    const room=rooms.get(roomId);
+    if(room.players.size>=MAX&&socket.data.roomId!==roomId)return ack({ok:false,error:'ROOM_FULL'});
+    if(!moderation.isPrivileged(account)&&!Object.values(room.seats).some(x=>!x))return ack({ok:false,error:'SEATS_FULL'});
+    socket.data.ticket={roomId,expiresAt:Date.now()+60000,id:randomUUID(),
+      invitation:roomId===T1_CINEMA_ID&&validT1Invitation(data.invitation)?data.invitation:null};
+    ack({ok:true,roomId,ticketId:socket.data.ticket.id,expiresAt:socket.data.ticket.expiresAt,price:0});
+  });
+  socket.on('cinema:invite',(ack=()=>{})=>{
+    const account=googleAuth.account(socket.data.sessionKey);
+    if(!moderation.isPrivileged(account)||socket.data.roomId!==T1_CINEMA_ID)return ack({ok:false,error:'FORBIDDEN'});
+    if(!allow(socket,'cinema-invite',6))return ack({ok:false,error:'RATE_LIMIT'});
+    const now=Date.now(),token=randomBytes(32).toString('base64url'),expiresAt=now+7*86400000;
+    const active=Object.entries(persisted.t1Invitations??{}).filter(([,expiry])=>expiry>now).slice(-499);
+    const previous=persisted.t1Invitations;
+    persisted.t1Invitations=Object.fromEntries([...active,[invitationDigest(token),expiresAt]]);
+    try{persist();}catch{persisted.t1Invitations=previous;return ack({ok:false,error:'SAVE_FAILED'});}
+    ack({ok:true,token,expiresAt});
+  });
   socket.on('seat:reserve', (data={},ack=()=>{}) => {
     const room=rooms.get(socket.data.roomId),p=room?.players.get(socket.id),seatId=normalizeSeatId(data.seatId);
     if(!room||!p||!Object.hasOwn(room.seats,seatId)) return ack({ok:false,error:'INVALID_SEAT'});
@@ -1223,9 +1264,47 @@ io.on('connection', socket => {
   for(const event of ['video:command','video:sync','media:load','media:ended','queue:add','queue:remove','queue:move']){
     socket.on(event,(_data,ack)=>{if(typeof ack==='function')ack({ok:false,error:'PLAYBACK_FORBIDDEN'});});
   }
-  socket.on('tower:load',(data={},ack=()=>{})=>{const room=rooms.get(socket.data.roomId);if(!room||room.id!=='plaza')return ack({ok:false,error:'NOT_IN_PLAZA'});if(!isAuthenticatedPlazaOwner(socket))return ack({ok:false,error:'OWNER_ONLY'});if(!allow(socket,'tower-media',8))return ack({ok:false,error:'RATE_LIMIT'});const media=normalizeMedia(data);if(!media)return ack({ok:false,error:'UNSUPPORTED_MEDIA'});Object.assign(towerVideo,{media,playing:true,time:0,updatedAt:Date.now(),playbackRate:1,streamStatus:'connecting'});io.to('plaza').emit('tower:state',towerVideo);ack({ok:true,media});});
-  socket.on('tower:command',(data={},ack=()=>{})=>{const room=rooms.get(socket.data.roomId);if(!room||room.id!=='plaza')return ack({ok:false,error:'NOT_IN_PLAZA'});if(!isAuthenticatedPlazaOwner(socket))return ack({ok:false,error:'OWNER_ONLY'});if(!towerVideo.media)return ack({ok:false,error:'NO_MEDIA'});const command=data.command,time=Number(data.time);if(command==='play'||command==='pause'){if(Number.isFinite(time))towerVideo.time=Math.max(0,Math.min(86400,time));towerVideo.playing=command==='play';towerVideo.streamStatus=command==='play'?'connecting':'paused';towerVideo.updatedAt=Date.now();}else if(command==='seek'){if(!Number.isFinite(time)||time<0||time>86400)return ack({ok:false,error:'INVALID_TIME'});towerVideo.time=time;towerVideo.updatedAt=Date.now();}else return ack({ok:false,error:'INVALID_COMMAND'});io.to('plaza').emit('tower:state',towerVideo);ack({ok:true});});
-  socket.on('tower:sync',(data={},ack=()=>{})=>{const room=rooms.get(socket.data.roomId);if(!room||room.id!=='plaza')return ack?.({ok:false,error:'NOT_IN_PLAZA'});if(!isAuthenticatedPlazaOwner(socket)||!towerVideo.media)return ack?.({ok:false,error:'OWNER_ONLY'});if(!allow(socket,'tower-sync',8))return ack?.({ok:false,error:'RATE_LIMIT'});const time=Number(data.time);if(Number.isFinite(time)&&time>=0&&time<=86400){towerVideo.time=time;towerVideo.updatedAt=Date.now();}if(['loading','playing','paused','buffering','reconnecting','ended','error'].includes(data.streamStatus))towerVideo.streamStatus=data.streamStatus;socket.to('plaza').volatile.emit('tower:state',towerVideo);ack?.({ok:true});});
+  const canManageTower=()=>socket.data.roomId==='plaza'&&isAuthenticatedPlazaOwner(socket);
+  const publishTower=(result,ack)=>{
+    if(result.error)return ack({ok:false,error:result.error});
+    towerVideo=result;
+    io.to('plaza').emit('tower:state',{...towerVideo,serverTime:Date.now()});
+    ack({ok:true,state:towerVideo});
+  };
+  socket.on('tower:load',async(data={},ack=()=>{})=>{
+    if(!canManageTower())return ack({ok:false,error:'OWNER_ONLY'});
+    if(!allow(socket,'tower-media',8))return ack({ok:false,error:'RATE_LIMIT'});
+    const original=towerVideo;
+    if(data.revision!==original.revision)return ack({ok:false,error:'PLAYBACK_CHANGED'});
+    const media=await identifyCinemaMedia(data);
+    if(!canManageTower())return ack({ok:false,error:'OWNER_ONLY'});
+    if(towerVideo!==original)return ack({ok:false,error:'PLAYBACK_CHANGED'});
+    const known=Object.values(original.faces).find(face=>face.media.url===media?.url&&face.media.duration)?.media;
+    if(media&&known&&!media.duration){
+      media.duration=known.duration;
+      media.live=known.live;
+      media.type=known.type;
+    }
+    publishTower(loadTowerState(original,data,media),ack);
+  });
+  socket.on('tower:command',(data={},ack=()=>{})=>{
+    if(!canManageTower())return ack({ok:false,error:'OWNER_ONLY'});
+    if(!allow(socket,'tower-media',8))return ack({ok:false,error:'RATE_LIMIT'});
+    if(data.revision!==towerVideo.revision)return ack({ok:false,error:'PLAYBACK_CHANGED'});
+    publishTower(commandTowerState(towerVideo,data),ack);
+  });
+  socket.on('tower:observe',(data={},ack=()=>{})=>{
+    if(!canManageTower())return ack({ok:false,error:'OWNER_ONLY'});
+    if(!allow(socket,'tower-observation',12))return ack({ok:false,error:'RATE_LIMIT'});
+    const current=Object.hasOwn(towerVideo.faces,data.face)?towerVideo.faces[data.face]:null;
+    const duration=Number(data.duration);
+    const live=data.live===true&&['hls','dash'].includes(current?.media.type);
+    if(!current||current.media.id!==data.mediaId||current.media.live===true||
+      !live&&(!(duration>0&&duration<360000)||current.media.duration===duration))return ack({ok:false,error:'INVALID_OBSERVATION'});
+    const faces={...towerVideo.faces};
+    for(const side of towerTargets(towerVideo,data.face))faces[side]={...faces[side],media:{...faces[side].media,duration:live?null:duration,live}};
+    publishTower({revision:towerVideo.revision+1,faces},ack);
+  });
   socket.on('avatar:update',(data={},ack=()=>{})=>{
     const room=rooms.get(socket.data.roomId),p=room?.players.get(socket.id);
     const account=googleAuth.account(socket.data.sessionKey);
@@ -1270,6 +1349,7 @@ io.on('connection', socket => {
     if(data?.action==='reserve')return ack(icu.reserve(player,data.bed));
     if(data?.action==='condition')return ack(icu.condition(player,data.condition));
     if(data?.action==='curtain')return ack(icu.toggleCurtain(player,data.bed));
+    if(data?.action==='supply')return ack(icu.toggleSupply(player,data.id,data.index));
     if(data?.action==='board')return ack(icu.board(player,data.bed));
     if(data?.action==='leave')return ack(icu.leave(player));
     ack({ok:false,error:'ICU_UNAVAILABLE'});
