@@ -1,4 +1,4 @@
-const editables='input,textarea,select,[contenteditable]:not([contenteditable="false"])';
+const textEntry='input:not([type]),input:is([type="text"],[type="search"],[type="url"],[type="email"],[type="tel"],[type="password"],[type="number"]),textarea,[contenteditable]:not([contenteditable="false"])';
 const gameplayKeys=new Set(['KeyW','KeyA','KeyS','KeyD','KeyE','KeyQ','Space','Escape',
   'ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight']);
 
@@ -25,9 +25,10 @@ export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,
     return {element,parent:element.parentNode,next:element.nextSibling};
   });
   const held=new Map(),taps=new Map(),keyButtons=new Map();
-  let active=false,refreshFrame=0;
-  const isPlaying=()=>active&&isAvailable()&&!isBlocked()&&!document.activeElement?.matches(editables)&&!document.hidden;
-  const media=matchMedia('(pointer: coarse) and (hover: none)');
+  let active=false,refreshFrame=0,inputMode=null,lastTouch=-Infinity;
+  const isPlaying=()=>active&&isAvailable()&&!isBlocked()&&!document.activeElement?.closest(textEntry)&&!document.hidden;
+  const coarse=matchMedia('(any-pointer: coarse)'),fine=matchMedia('(any-pointer: fine)');
+  const prefersTouch=()=>navigator.maxTouchPoints>0||coarse.matches;
 
   function bindTouchTap(element,activate){
     let ignoreClickUntil=0;
@@ -184,33 +185,49 @@ export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,
     away.disabled=near.disabled=state.first;
   }
 
+  function selectInput(mode){
+    inputMode=mode;
+    setActive(mode==='touch');
+  }
+
+  function fromMouse(event){
+    if(!event.isTrusted||event.sourceCapabilities?.firesTouchEvents)return false;
+    // A tap can also produce mouse events on browsers without sourceCapabilities.
+    return fine.matches&&(Boolean(event.sourceCapabilities)||performance.now()-lastTouch>800);
+  }
+
   document.addEventListener('pointerdown',event=>{
-    if(event.pointerType==='touch')setActive(true);
-    else if(event.pointerType==='mouse'||event.pointerType==='pen')setActive(false);
+    if(event.pointerType==='touch'){
+      lastTouch=performance.now();selectInput('touch');
+    }else if(event.pointerType==='pen'||event.pointerType==='mouse'&&fromMouse(event))selectInput('physical');
   },true);
   document.addEventListener('pointermove',event=>{
-    if(active&&event.isTrusted&&event.pointerType==='mouse'&&(event.movementX||event.movementY))setActive(false);
+    if(event.pointerType==='touch')lastTouch=performance.now();
+    else if(active&&event.pointerType==='mouse'&&(event.movementX||event.movementY)&&fromMouse(event))selectInput('physical');
+  },{capture:true,passive:true});
+  for(const type of ['pointerup','pointercancel'])document.addEventListener(type,event=>{
+    if(event.pointerType==='touch')lastTouch=performance.now();
   },{capture:true,passive:true});
   document.addEventListener('keydown',event=>{
-    if(gameplayKeys.has(event.code)&&!event.isComposing&&!event.target?.closest?.(editables))setActive(false);
+    if(event.isTrusted&&gameplayKeys.has(event.code)&&!event.isComposing&&!event.target?.closest?.(textEntry))selectInput('physical');
   },true);
-  document.addEventListener('wheel',event=>{if(event.isTrusted)setActive(false);},{capture:true,passive:true});
+  document.addEventListener('wheel',event=>{if(fromMouse(event))selectInput('physical');},{capture:true,passive:true});
   document.addEventListener('focusin',event=>{
-    if(event.target.matches?.(editables)){cancel();refresh();}
+    if(event.target.closest?.(textEntry)){cancel();refresh();}
   });
   document.addEventListener('focusout',queueRefresh);
   document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();queueRefresh();});
   window.addEventListener('blur',cancel);
   window.addEventListener('resize',()=>{fit();queueRefresh();});
   matchMedia('(orientation: portrait)').addEventListener('change',()=>{cancel();fit();queueRefresh();});
-  media.addEventListener('change',event=>setActive(event.matches));
+  coarse.addEventListener('change',()=>{if(!inputMode)setActive(prefersTouch());});
   const sizes=new ResizeObserver(fit);
   for(const element of [...docks,rail,roomHeader,left,right])sizes.observe(element);
   const display=new MutationObserver(()=>{fit();queueRefresh();});
   for(const element of document.querySelectorAll('dialog,.modal,#app,#cinemaPanel,#seatMap,#chatBox,#queueModal,#ownerPanel,#optionsPanel,#actionMenu,#cameraHelpPanel,#icuPanel,#icuBoardPanel')){
     display.observe(element,{attributes:true,attributeFilter:['class','open']});
   }
-  setActive(media.matches&&navigator.maxTouchPoints>0);
+  setActive(prefersTouch());
   world.touchInputAllowed=isPlaying;
   world.onControlsReset=cancel;
   return {refresh,cancel};
