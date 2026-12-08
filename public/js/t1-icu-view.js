@@ -6,7 +6,7 @@ import {ICU_BEDS,ICU_STAFF,ICU_ENTRY_Z,ICU_STAFF_ROOM,ICU_STAFF_DOOR_HALF,ICU_RE
   icuCurtainAmount,icuCurtainBlocked,ICU_MATTRESS,ICU_PATIENT_HIP_ABOVE_MATTRESS,icuBed,inIcu,nearIcuBed,
   sampleIcuTrack,icuCartPosition,icuEquipmentBlocked,icuBedMotion,icuBedFootwear,ICU_BED_TIMING} from './t1-icu-layout.js';
 import {ICU_CONFIG,icuVitals,icuCpr,icuCprActive,icuCprTime,icuVentilationAmount,ICU_PREP,ICU_MONITOR_BOOT_MS,clampIcu} from './t1-icu-simulation.js';
-import {buildIcuGeometry,connectIcuCable} from './t1-icu-models.js';
+import {buildIcuGeometry,connectIcuCable} from './t1-icu-models.js?v=20261207-07';
 import {shortestAngleDelta} from './shared.js';
 
 const v=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
@@ -16,6 +16,44 @@ function monitorTexture(){
   const canvas=document.createElement('canvas');canvas.width=320;canvas.height=230;
   const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
   return map;
+}
+function drawDialogue(model,{text,narrative=false}){
+  if(model.text===text&&model.narrative===narrative)return;
+  model.text=text;model.narrative=narrative;
+  const bubble=model.dialogue,material=bubble.material,map=material.map,canvas=map.image,g=canvas.getContext('2d');
+  const font='bold 21px Arial',maxLineWidth=300,paddingX=10,paddingY=5,lineHeight=25,tail=narrative?0:16;
+  g.font=font;g.textBaseline='alphabetic';
+  const lines=[];
+  for(const paragraph of text.split('\n')){
+    let line='';
+    for(const word of paragraph.trim().split(/\s+/)){
+      const next=line?`${line} ${word}`:word;
+      if(line&&g.measureText(next).width>maxLineWidth){lines.push(line);line=word;}
+      else line=next;
+    }
+    lines.push(line);
+  }
+  const metrics=lines.map(line=>g.measureText(line));
+  const contentWidth=Math.max(...metrics.map(line=>line.width));
+  const ascent=Math.ceil(Math.max(18,...metrics.map(line=>line.actualBoundingBoxAscent)));
+  const descent=Math.ceil(Math.max(5,...metrics.map(line=>line.actualBoundingBoxDescent)));
+  const lineAdvance=Math.max(lineHeight,ascent+descent+2);
+  const bodyHeight=paddingY*2+ascent+descent+(lines.length-1)*lineAdvance;
+  const width=Math.ceil(Math.max(tail?38:0,contentWidth+paddingX*2))+2,height=bodyHeight+tail+2;
+  if(canvas.width!==width||canvas.height!==height){
+    canvas.width=width;canvas.height=height;
+    material.map=new THREE.CanvasTexture(canvas);material.map.colorSpace=map.colorSpace;
+    map.dispose();
+  }
+  const center=width/2;
+  g.clearRect(0,0,width,height);
+  g.fillStyle='rgba(17,36,44,.30)';g.beginPath();g.roundRect(1,1,width-2,bodyHeight,16);
+  if(tail){g.moveTo(center-16,bodyHeight+1);g.lineTo(center-8,height-1);g.lineTo(center+8,bodyHeight+1);g.closePath();}
+  g.fill();
+  g.font=font;g.fillStyle='#f6fcff';g.textAlign='center';g.textBaseline='alphabetic';
+  lines.forEach((line,i)=>g.fillText(line,center,1+paddingY+ascent+i*lineAdvance));
+  bubble.scale.set(width/512,height/104,1);
+  material.map.needsUpdate=true;
 }
 function drawMonitor(model,data,now,age){
   const c=model.monitor.material.map.image,g=c.getContext('2d');
@@ -649,15 +687,7 @@ export class IcuView {
     if(model.dialogue.visible){
       model.dialogue.quaternion.copy(this.world.camera.quaternion);
       model.dialogue.position.copy(a.position).add(v(0,2.35,0));
-      if(model.text!==dialogue.text){
-        model.text=dialogue.text;
-        const map=model.dialogue.material.map,c=map.image,g=c.getContext('2d');
-        g.clearRect(0,0,c.width,c.height);
-        g.fillStyle='rgba(17,36,44,.30)';g.beginPath();g.roundRect(5,4,502,80,16);g.fill();
-        if(!dialogue.narrative){g.beginPath();g.moveTo(238,84);g.lineTo(247,100);g.lineTo(263,84);g.fill();}
-        g.font='bold 26px Arial';g.fillStyle='#f6fcff';g.textAlign='center';g.textBaseline='middle';
-        g.fillText(dialogue.text,256,44,470);map.needsUpdate=true;
-      }
+      drawDialogue(model,dialogue);
     }
   }
   ventilationGrip(bag,squeeze,leftShoulder){

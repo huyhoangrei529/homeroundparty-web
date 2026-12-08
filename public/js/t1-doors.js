@@ -1,12 +1,14 @@
 import {INDOOR_REAR_WALL_Z, INDOOR_ROOM_WALL_X, INDOOR_WALL_INNER_X, cinemaFloorHeight,
   indoorWallHalfWidth} from './shared.js';
 import {icuFootprintContains,icuFurnitureBlocked} from './t1-icu-layout.js';
+import {meditationBlocked} from './meditation-layout.js?v=20261207-04';
 
 export const T1_WALL_BAYS = Object.freeze({minZ: -21.8, maxZ: INDOOR_REAR_WALL_Z, count: 10});
 export const T1_WALL_THICKNESS = 2 * (INDOOR_ROOM_WALL_X - INDOOR_WALL_INNER_X);
 export const T1_INNER_WALL = indoorWallHalfWidth('t1');
 export const T1_OUTER_WALL = T1_INNER_WALL + T1_WALL_THICKNESS;
 export const T1_DOOR_DURATION = 950;
+export const MEDITATION_DOOR_CLOSE_DELAY = 60_000;
 export const T1_DOOR_OPEN_ANGLE = Math.PI / 2;
 export const T1_DOOR_ACTION={approach:950,contact:1480,latch:1930,rotate:1750,release:680};
 const clamp=t=>Math.min(1,Math.max(0,t));
@@ -42,15 +44,23 @@ export function t1DoorPose(state,now){
   const progress=Math.max(0,Math.min(1,(now-state.startedAt)/T1_DOOR_DURATION));
   const eased=progress*progress*(3-2*progress);
   const opening=state.phase==='opening';
+  if(state.automatic){
+    return {...state,phase:progress===1?'closed':'closing',angle:interpolate(state.from,0,eased)};
+  }
   return {phase:progress===1?(opening?'open':'closed'):state.phase,
     angle:T1_DOOR_OPEN_ANGLE*(opening?eased:1-eased),startedAt:state.startedAt};
+}
+
+export function t1DoorwayOverlaps(door,x,z,radius){
+  return Math.abs(x-door.hingeX)<radius+door.depth+.08&&Math.abs(z-door.z)<door.width/2+radius;
 }
 
 export function t1DoorInRange(door,player,y=player.y,pose=null){
   const offset=T1_INNER_WALL-door.side*player.x;
   if(Math.abs(y-door.floor)>.4)return false;
   if(offset>=-T1_WALL_THICKNESS&&Math.hypot(offset,player.z-door.z)<=1.60)return true;
-  if(door.id!=='right'||player.x<door.hingeX||player.x>door.hingeX+4.05)return false;
+  const outside=door.side*(player.x-door.hingeX);
+  if(outside<0||outside>4.05)return false;
   const handle=t1DoorHandlePoint(door,pose?.angle??0,'icu');
   return Math.abs(player.z-door.z)<1.46&&
     (Math.hypot(player.x-handle.x,player.z-handle.z)<=1.78||Math.hypot(player.x-door.hingeX,player.z-door.z)<1.64);
@@ -60,7 +70,7 @@ export function t1DoorHandlePoint(door,angle,side,lever=0,palm=false){
   const c=Math.cos(angle),s=Math.sin(angle);
   const localX=side==='icu'?(palm?.023:.060):-door.depth-(palm?.023:.061);
   const localZ=door.width-(palm?.40:.23)+.101*(1-Math.cos(.62*lever));
-  return {x:door.hingeX+localX*c+localZ*s,y:door.floor+(palm?1.33:1.43)-.101*Math.sin(.62*lever),
+  return {x:door.hingeX+door.side*(localX*c+localZ*s),y:door.floor+(palm?1.33:1.43)-.101*Math.sin(.62*lever),
     z:door.hingeZ+localZ*c-localX*s};
 }
 
@@ -69,17 +79,17 @@ function doorStanding(door,angle,side){
   const handle=t1DoorHandlePoint(door,angle,side);
   if(side==='cinema'){
     const gap=.51;
-    return {x:handle.x-gap*Math.cos(angle),z:Math.min(door.maxZ-.33,handle.z+gap*Math.sin(angle)-.14)};
+    return {x:handle.x-door.side*gap*Math.cos(angle),z:Math.min(door.maxZ-.33,handle.z+gap*Math.sin(angle)-.14)};
   }
   // Back around the tip before the passage wall pinches the outside face.
   const normal=.37-.79*ease((a-.47)/.34),tip=.02+.59*ease((a-.13)/.39);
-  const x=handle.x+normal*Math.cos(angle)+tip*Math.sin(angle);
+  const x=handle.x+door.side*(normal*Math.cos(angle)+tip*Math.sin(angle));
   const z=Math.max(door.minZ+.34,Math.min(door.maxZ-.34,handle.z-normal*Math.sin(angle)+tip*Math.cos(angle)));
   return {x,z};
 }
 
 export function t1DoorInteraction(door,player,pose,action,time){
-  const side=player.x>=door.hingeX+.04?'icu':'cinema';
+  const side=door.side*(player.x-door.hingeX)>=.04?'icu':'cinema';
   const from=pose.angle,to=action==='open'?T1_DOOR_OPEN_ANGLE:0;
   return {phase:action==='open'?'opening':'closing',startedAt:time,actor:player.id,side,
     variant:(side==='cinema')===(action==='open')?'push':'pull',from,to,
@@ -93,14 +103,14 @@ export function t1DoorActor(door,state,time){
   const at=doorStanding(door,angle,state.side),hand=t1DoorHandlePoint(door,angle,state.side,pose.handle??0,palm);
   // The passage-side hand follows the near end of the lever, then the free edge.
   const edge=state.side==='icu'?ease((angle/T1_DOOR_OPEN_ANGLE-.29)/.35)*(palm?.36:.20):0;
-  hand.x+=edge*Math.sin(angle);hand.z+=edge*Math.cos(angle);
-  const handIndex=state.side==='icu'?0:1;
+  hand.x+=door.side*edge*Math.sin(angle);hand.z+=edge*Math.cos(angle);
+  const handIndex=(state.side==='icu')===(door.side===1)?0:1;
   const rotation=Math.atan2(hand.x-at.x,hand.z-at.z)+(handIndex===0?.21:-.21);
   return {x:interpolate(origin.x,at.x,approach),y:door.floor,z:interpolate(origin.z,at.z,approach),
     rotation:turn(origin.rotation,rotation,ease((age-150)/(T1_DOOR_ACTION.approach+80))),
     hand,reach:ease((age-T1_DOOR_ACTION.approach)/530)*(1-ease((age-T1_DOOR_ACTION.latch-T1_DOOR_ACTION.rotate-175)/430)),
     grip:palm?0:ease((age-T1_DOOR_ACTION.contact+70)/200),
-    lever:pose.handle??0,handIndex};
+    lever:pose.handle??0,handIndex,twist:-.22*door.side};
 }
 
 
@@ -114,7 +124,8 @@ export function t1DoorWallBlocked(x,z,radius){
     if(x-radius<T1_OUTER_WALL&&(z-radius<=door.minZ||z+radius>=door.maxZ))return true;
     return !icuFootprintContains(x,z,radius)||icuFurnitureBlocked(x,z,radius);
   }
-  return edge>T1_OUTER_WALL||z-radius<=door.minZ||z+radius>=door.maxZ;
+  if(x+radius>-T1_OUTER_WALL&&(z-radius<=door.minZ||z+radius>=door.maxZ))return true;
+  return meditationBlocked(x,z,radius);
 }
 
 export function t1DoorLeafBlocked(door,angle,x,z,radius){

@@ -2,6 +2,8 @@ import {detectMediaSource,playbackCapabilities} from './media-sources.js?v=20261
 
 const messages={
   PLAYBACK_FORBIDDEN:'Tài khoản này chưa có quyền điều khiển.',
+  CINEMA_CONTEXT:'Tính năng này chỉ dùng trong khu vực chiếu phim.',
+  SUGGESTION_DISABLED:'Chủ phòng đang tắt đề xuất cho loại nội dung này.',
   PLAYBACK_CHANGED:'Phòng vừa cập nhật. Hãy thử lại với trạng thái mới.',
   MEDIA_UNSUPPORTED:'Nguồn này không hỗ trợ thao tác đã chọn.',
   UNSUPPORTED_MEDIA:'Nguồn không hỗ trợ. Hãy nhập URL HTTPS hoặc mã video YouTube.',
@@ -47,7 +49,7 @@ export function drawPlaybackCurrent(root,state,admin,send){
   root.append(el('small',status),el('b',item.title||'Nội dung'),el('div',mediaDetails(item)));
   if(admin)root.append(button('Dừng nội dung',()=>send('stop')));
 }
-export function drawPlaybackQueue(list,items,admin,send,{hostItems=[],replaceAsHost}={}){
+export function drawPlaybackQueue(list,items,admin,send,{hostItems=[],replaceAsHost,nextMediaId}={}){
   list.replaceChildren();
   let dragged='';
   for(const [index,item] of items.entries()){
@@ -60,9 +62,12 @@ export function drawPlaybackQueue(list,items,admin,send,{hostItems=[],replaceAsH
       const choice=el('label','Đưa nội dung đang phát về cuối hàng chờ ');choice.append(keep);
       const playNow=button('Phát ngay',()=>send('now',{id:item.id,keepInterrupted:keep.checked}));
       playNow.title='Play Now';
+      const pinned=item.id===nextMediaId;
+      const next=button(pinned?'Bỏ ưu tiên':'Phát kế tiếp',()=>send('pinNext',{id:pinned?null:item.id}));
+      next.setAttribute('aria-pressed',String(pinned));
       actions.append(button('Lên',()=>send('move',{id:item.id,index:index-1}),index===0),
         button('Xuống',()=>send('move',{id:item.id,index:index+1}),index===items.length-1),
-        button('Phát kế tiếp',()=>send('move',{id:item.id,index:0}),index===0),
+        next,
         button('Gỡ',()=>send('remove',{id:item.id})),playNow,choice);
       row.append(actions);
       row.draggable=true;
@@ -172,7 +177,7 @@ export function createCinemaManager(){
       button('Thêm vào hàng chờ',()=>sourceAction('add')));
     source.append(form);
     const queue=el('ol',null,'admin-list');
-    drawPlaybackQueue(queue,room.queue,true,send);
+    drawPlaybackQueue(queue,room.queue,true,send,{nextMediaId:room.nextMediaId});
     details.replaceChildren(current,policy,source,el('h3','Hàng chờ'),queue);
   }
   fetchAll();

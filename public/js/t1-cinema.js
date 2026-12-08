@@ -1,4 +1,5 @@
 export const T1_CINEMA_ID='t1';
+export const T1_CINEMA_MAX_PLAYERS=120;
 export const T1_ACTIONS=Object.freeze({
   t1Shh:{label:'F — Shh!',duration:3350},
   t1Keria:{label:'K — Keria',duration:3850},

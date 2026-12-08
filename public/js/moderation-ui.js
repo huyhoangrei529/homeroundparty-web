@@ -1,4 +1,4 @@
-import {createCinemaManager} from './playback-ui.js?v=20261203-04';
+import {createCinemaManager} from './playback-ui.js?v=20261207-06';
 import {CHAIR_LIMIT,EVENT_PERMISSIONS,EVENT_TIME_ZONE,eventWindow} from './event-items.js?v=20261128-01';
 import {T1_ACTIONS,t1CinemaSettings} from './t1-cinema.js';
 import {CINEMA_EFFECTS,EFFECT_PERMISSIONS,ROBOT_LABELS,AUTHORITY_LABELS,BURSTS} from './cinema-effects.js?v=1';

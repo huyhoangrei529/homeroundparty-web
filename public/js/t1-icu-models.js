@@ -52,7 +52,7 @@ export function buildIcuGeometry(world){
   const {minX,maxX,minZ,maxZ,height}=ICU_ROOM,cx=(minX+maxX)/2,depth=maxZ-minZ,wide=maxX-minX;
   for(const b of [ICU_ROOM,ICU_PASSAGE,ICU_STAFF_ROOM]){
     const x=(b.minX+b.maxX)/2,z=(b.minZ+b.maxZ)/2;
-    box(root,x,-.09,z,b.maxX-b.minX,.18,b.maxZ-b.minZ,m.floor,'ICU continuous floor');
+    box(root,x,-.09,z,b.maxX-b.minX,.18,b.maxZ-b.minZ,m.floor,'ICU continuous floor').userData.walkSurface=true;
     cam(x,height+.12,z,b.maxX-b.minX,.24,b.maxZ-b.minZ,m.ceiling);
   }
   for(const z of [minZ,maxZ]){
