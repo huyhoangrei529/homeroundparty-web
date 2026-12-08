@@ -36,7 +36,7 @@ export function createShop({state,persist,isPrivileged,prices={}}){
     const legacyStarter=previous?.coins===LEGACY_STARTER_BALANCE&&
       (!previous.startingReward||previous.startingReward.legacy===true)&&!previous.transactions?.length;
     if(previous?.startingReward&&!legacyStarter)return;
-    const amount=isPrivileged(account)?50:80;
+    const amount=legacyStarter&&!isPrivileged(account)?80:50;
     const startingReward=legacyStarter?{amount,migratedFrom:LEGACY_STARTER_BALANCE,migratedAt:Date.now()}:
       previous?{legacy:true}:{amount,grantedAt:Date.now()};
     state.wallets[id]={...previous,coins:legacyStarter?amount:(previous?.coins??amount),
@@ -75,5 +75,24 @@ export function createShop({state,persist,isPrivileged,prices={}}){
     return {ok:true,...view(account),bundle:items};
   }
 
-  return {catalog,start,view,purchase};
+  function stageRewards(account,grants){
+    const wallet=state.wallets[account.profileId];
+    if(!wallet)throw Error('WALLET_UNAVAILABLE');
+    const next={...wallet,transactions:[...(wallet.transactions??[])]};
+    const recorded=new Set(next.transactions.map(transaction=>transaction.id));
+    for(const grant of grants){
+      if(recorded.has(grant.id))continue;
+      if(grant.itemId){
+        if(!byId.get(grant.itemId)?.available)throw Error('INVALID_REWARD');
+        next.ownedItems=[...new Set([...(next.ownedItems??[]),...bundle(grant.itemId)])];
+      }else{
+        if(!Number.isSafeInteger(grant.amount)||grant.amount<1||!Number.isSafeInteger(next.coins+grant.amount))throw Error('INVALID_REWARD');
+        next.coins+=grant.amount;
+      }
+      next.transactions.push({...grant,type:'progression_reward'});recorded.add(grant.id);
+    }
+    return next;
+  }
+
+  return {catalog,start,view,purchase,stageRewards};
 }

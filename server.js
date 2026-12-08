@@ -23,6 +23,7 @@ import {createEventEquipment} from './event-equipment.js';
 import {EVENT_ITEMS} from './public/js/event-items.js';
 import {T1_CINEMA_ID,T1_CINEMA_MAX_PLAYERS,isT1Action,t1CinemaSettings,t1ActionEnabled} from './public/js/t1-cinema.js';
 import {createShop} from './shop.js';
+import {createMissions,configureMilestones,missionPeriod} from './missions.js';
 import {createCinemaEffects} from './cinema-effects.js';
 import {createOxygenEquipment} from './oxygen-equipment.js';
 import {oxygenCanMove,t1SideRailBlocked,oxygenSeatStance} from './public/js/oxygen.js';
@@ -106,6 +107,33 @@ function saveChairAllocations(allocations){
 }
 const shop=createShop({state:persisted,persist,isPrivileged:moderation.isPrivileged,
   prices:JSON.parse(process.env.SHOP_PRICES||'{}')??{}});
+const missions=createMissions({state:persisted,shop,persist,
+  milestones:configureMilestones(JSON.parse(process.env.MISSION_MILESTONES||'[]'),shop.catalog),
+  notify:(account,state,grants)=>{
+    for(const socket of io.sockets.sockets.values()){
+      if(googleAuth.authorizedAccount(socket.data.sessionKey)?.accountId!==account.accountId)continue;
+      socket.emit('missions:state',{state,grants:grants.map(({reason,amount})=>({reason,amount}))});
+      if(grants.length)socket.emit('shop:wallet',shop.view(account));
+    }
+  }});
+function missionWrite(run){
+  try{return run();}catch(error){console.error('Could not save mission progression',error.code||error.name);return null;}
+}
+function playerAccount(player){
+  const peer=player&&io.sockets.sockets.get(player.id),account=peer&&googleAuth.authorizedAccount(peer.data.sessionKey);
+  return account?.accountId===player?.accountId?account:null;
+}
+function recordMission(player,id,eventId,now=Date.now()){
+  const account=playerAccount(player);
+  return account&&missionWrite(()=>missions.record(account,id,eventId,now));
+}
+function syncMissionPresence(room,player,now=Date.now()){
+  const account=playerAccount(player);
+  if(!account)return;
+  const inHospital=room.id===T1_CINEMA_ID&&inIcu(player.x,player.z);
+  if(inHospital)missionWrite(()=>missions.record(account,'icu',null,now));
+  missionWrite(()=>missions.setPresence(account,player.id,CINEMA_ROOM_IDS.includes(room.id)&&cinemaEligible(room,player),now));
+}
 const EVENT_CATALOG=EVENT_ITEMS.map(item=>({...item,category:'t1-event',trialOnly:true}));
 function purchaseShopItem(account,itemId){
   const result=shop.purchase(account,itemId);
@@ -203,6 +231,7 @@ function finishT1Doors(time){
       if(player){
         if(!blocked){
           placeDoorActor(player,t1DoorActor(door,before,time));before.safeAngle=current.angle;
+          syncMissionPresence(room,player,time);
         }
         if(blocked||!current.actor){
           player.doorAction=null;
@@ -273,7 +302,15 @@ function operateT1Door(room,player,data,time){
 }
 
 function publishMeditation(room){io.to(room.id).emit('t1:meditation',meditationOccupancy);}
+const creditedMeditations=new WeakSet();
+function creditMeditation(player,time){
+  const session=player?.meditation,action=session?.action;
+  if(session?.kind==='meditation'&&action?.endAt<=time&&action.stopAt==null&&!creditedMeditations.has(action)){
+    if(recordMission(player,'meditation',null,action.endAt)!==null)creditedMeditations.add(action);
+  }
+}
 function releaseMeditation(room,player){
+  creditMeditation(player,Date.now());
   if(!player?.meditationCushion)return;
   delete meditationOccupancy[player.meditationCushion];
   player.meditationCushion=null;player.meditation=null;player.meditationSettled=false;
@@ -336,6 +373,7 @@ function finishMeditation(time){
   for(const id of Object.values(meditationOccupancy)){
     const player=room.players.get(id);
     if(!player?.meditation)continue;
+    creditMeditation(player,time);
     const session=player.meditation;
     if(!player.meditationSettled||session.exit){
       const pose=sampleMeditation(session,time);
@@ -437,18 +475,30 @@ function startEmote(room,socket,player,emote){
   return playEmote(room,player,emote,startedAt);
 }
 function playEmote(room,player,emote,startedAt=Date.now()){
+  creditFinishedEmote(player,startedAt);
   const event={id:player.id,emote,startedAt,sequence:(player.emoteSequence||0)+1};
   if(isT1Action(emote))event.variant=player.seated?'seated':'standing';
   player.emoteSequence=event.sequence;
   player.emote=event;
   io.to(room.id).emit('player:emote',event);
+  if(player.accountId){
+    const end=startedAt+ACTION_DURATIONS[emote];
+    setTimeout(()=>{
+      if(room.players.get(player.id)===player&&player.emote===event)recordMission(player,'action',null,end);
+    },Math.max(0,end-Date.now())).unref();
+  }
   return {ok:true,action:emote};
 }
 function stopEmote(room,player){
+  creditFinishedEmote(player,Date.now());
   if(activeEmote(player))io.to(room.id).emit('player:emote',{
     id:player.id,emote:null,startedAt:Date.now(),sequence:++player.emoteSequence
   });
   player.emote=null;
+}
+function creditFinishedEmote(player,now){
+  const event=player.emote,end=event&&event.startedAt+ACTION_DURATIONS[event.emote];
+  if(end<=now&&event)recordMission(player,'action',null,end);
 }
 function publicPlayer(p) { return { id:p.id, name:p.name, x:p.x, y:p.y, z:p.z, rotation:p.rotation, headYaw:p.headYaw??0, headPitch:p.headPitch??0, color:p.color, seated:p.seated, seatId:p.seatId, sitSpot:p.seatAction?null:p.sitSpot, avatar:p.avatar, emote:activeEmote(p), seatAction:!!p.seatAction, eventGear:p.eventGear, wheelchairId:p.wheelchairId||null, posture:p.posture??null, chest:p.chest??null, meditation:p.meditation??null, meditationCushion:p.meditationCushion??null, meditationFootwear:p.meditationFootwear??null }; }
 function postureHandsBusy(player){
@@ -567,6 +617,7 @@ function commitCinemaSeat(room,player,id){
   room.seats[id]=player.id;
   setFootrest(room,id,true);
   Object.assign(player,seatSittingPosition(id,room.id),{seatId:id,seated:true});
+  if(CINEMA_ROOM_IDS.includes(room.id))recordMission(player,'seat');
   io.to(room.id).emit('player:seat',{id:player.id,seated:true,seatId:id,x:player.x,y:player.y,z:player.z,rotation:player.rotation});
   emitRoom(room);
 }
@@ -718,6 +769,7 @@ function leaveRoom(socket,{notify=true}={}) {
   const old = socket.data.roomId; if (!old) return;
   const room = rooms.get(old); if (!room) return;
   const p = room.players.get(socket.id);
+  missionWrite(()=>missions.setPresence(null,socket.id,false));
   if(old===T1_CINEMA_ID){icu.remove(p);oxygen.onLeave(p);releaseMeditation(room,p);}
   eventEquipment.onLeave(room,p);
   if(p?.seatAction)clearSeatAction(room,p);
@@ -753,6 +805,7 @@ const googleAuth=installGoogleAuth(app,{
     if(!denied){
       moderation.register(account,ip);
       shop.start(account);
+      missionWrite(()=>missions.record(account,'login'));
     }
     return denied;
   },
@@ -766,6 +819,35 @@ const googleAuth=installGoogleAuth(app,{
   }
 });
 const httpAccount = req => googleAuth.authorizedAccount(googleAuth.sessionKey(req.headers.cookie));
+app.get('/api/missions',(req,res)=>{
+  res.set('Cache-Control','no-store');
+  const account=httpAccount(req);
+  if(!account)return res.status(401).json({error:'AUTH_REQUIRED'});
+  missionWrite(()=>missions.checkpoint());
+  missionWrite(()=>missions.record(account,'login'));
+  missionWrite(()=>missions.reset(account));
+  res.json(missions.snapshot(account));
+});
+app.post('/api/missions/claim',(req,res)=>{
+  if(!req.is('application/json')||req.get('Origin')&&req.get('Origin')!==SITE_ORIGIN)return res.status(403).json({error:'FORBIDDEN'});
+  const account=httpAccount(req);
+  if(!account)return res.status(401).json({error:'AUTH_REQUIRED'});
+  const result=missionWrite(()=>missions.claim(account,req.body?.id));
+  res.status(result?result.ok?200:409:500).json(result||{ok:false,error:'PERSISTENCE_FAILED'});
+});
+let missionDay=missionPeriod(Date.now()).key;
+setInterval(()=>{
+  const now=Date.now(),day=missionPeriod(now).key;
+  missionWrite(()=>missions.checkpoint(now));
+  if(missionDay===day)return;
+  missionDay=day;
+  const accounts=new Map();
+  for(const socket of io.sockets.sockets.values()){
+    const account=googleAuth.authorizedAccount(socket.data.sessionKey);
+    if(account)accounts.set(account.accountId,account);
+  }
+  for(const account of accounts.values())missionWrite(()=>missions.reset(account,now));
+},500).unref();
 function refreshModeration(){
   googleAuth.enforceSessions();
   for(const socket of io.sockets.sockets.values()){
@@ -1107,6 +1189,7 @@ async function runCinemaAction(room,data,getAccount,socket,submittedHostTenure){
     if(origin)origin.adminControlled=true;
   }
   commitCinema(room,planned);
+  if(socket&&submitting&&newMedia)recordMission(room.players.get(socket.id),'media');
   return {ok:true,...cinemaStatus(room)};
 }
 function submitCinemaAction(room,data,getAccount,socket){
@@ -1234,10 +1317,19 @@ io.use((socket,next)=>{
   next();
 });
 io.on('connection', socket => {
+  const connectedAccount=googleAuth.authorizedAccount(socket.data.sessionKey);
+  if(connectedAccount){
+    missionWrite(()=>missions.record(connectedAccount,'login'));
+    socket.emit('missions:state',{state:missions.snapshot(connectedAccount),grants:[]});
+  }
   socket.use(([event,...args],next)=>{
     const restriction=googleAuth.restriction(socket.data.sessionKey,socket.data.clientIp);
     const policyRequired=googleAuth.policyRequired(socket.data.sessionKey);
-    if(!restriction&&!policyRequired)return next();
+    if(!restriction&&!policyRequired){
+      const account=googleAuth.authorizedAccount(socket.data.sessionKey);
+      if(account)missionWrite(()=>missions.record(account,'login'));
+      return next();
+    }
     const ack=args.at(-1);
     if(typeof ack==='function')ack({ok:false,error:restriction?'ACCESS_RESTRICTED':'POLICY_REQUIRED',restriction});
     if(restriction)socket.emit('platform:restricted',restriction);
@@ -1265,6 +1357,10 @@ io.on('connection', socket => {
   socket.emit('event:settings',{items:eventEquipment.availability()});
   socket.emit('event:settings',eventEquipment.settings);
   socket.emit('presence:count',{count:[...rooms.values()].reduce((n,r)=>n+r.players.size,0)});
+  socket.on('player:leave',(_payload,ack)=>{
+    socket.data.ticket=null;leaveRoom(socket);
+    if(typeof ack==='function')ack({ok:true});
+  });
   socket.on('player:join', (payload={}, ack=()=>{}) => {
     const account = googleAuth.account(socket.data.sessionKey);
     const requestedRoom = payload?.roomId;
@@ -1295,6 +1391,7 @@ io.on('connection', socket => {
     if(!room.hostId)assignRoomHost(room,socket.id);
     socket.data.roomId=roomId; socket.join(roomId);
     const cinema=CINEMA_ROOM_IDS.includes(roomId);
+    if(cinema){syncMissionPresence(room,player);recordMission(player,'cinema');}
     if(cinema)refreshCinemaActivity(room);
     ack({ok:true,player:publicPlayer(player),room:roomSnapshot(room),ownChatIds,plazaOwner:isAuthenticatedPlazaOwner(socket),
       personalActivity:cinema?personalCinemaActivity(room,player):null});
@@ -1366,6 +1463,7 @@ io.on('connection', socket => {
     }else if(room.id===T1_CINEMA_ID&&p.meditationFootwear?.bare&&p.x>=MEDITATION_ROOM.maxX+.20){
       p.meditationFootwear=null;emitPosture(room,p);
     }
+    if(room.id===T1_CINEMA_ID)syncMissionPresence(room,p,now);
     socket.to(room.id).volatile.emit('player:moved',{id:socket.id,x:p.x,y:p.y,z:p.z,rotation:p.rotation,headYaw:p.headYaw,headPitch:p.headPitch});
     if(typeof ack==='function')ack({ok:true,x:p.x,y:p.y,z:p.z});
   });
@@ -1433,6 +1531,8 @@ io.on('connection', socket => {
     const target=channel==='live'?room.liveChat:room.chat;
     target.push(item);
     while(target.length>100)room.chatOrigins.delete(target.shift().id);
+    if(CINEMA_ROOM_IDS.includes(room.id))recordMission(p,'chat',
+      typeof data.requestId==='string'&&/^[\w-]{16,80}$/.test(data.requestId)?data.requestId:item.id,item.at);
     io.to(room.id).emit(channel==='live'?'livechat:message':'chat:message',item);ack({ok:true});
   });
   socket.on('chat:report',(data={},ack=()=>{})=>{
@@ -1715,7 +1815,16 @@ io.on('connection', socket => {
     const room=rooms.get(socket.data.roomId),player=room?.players.get(socket.id);
     if(!player?.accountId||googleAuth.authorizedAccount(socket.data.sessionKey)?.accountId!==player.accountId)return ack({ok:false,error:'AUTH_REQUIRED'});
     if(!allow(socket,'posture',30))return ack({ok:false,error:'RATE_LIMIT'});
-    ack(changePlayerPosture(room,player,data?.action));
+    const previous=player.posture,chest=player.chest,action=data?.action,result=changePlayerPosture(room,player,action);
+    if(result.ok&&(action==='chest'&&chest!==player.chest||['prone','floor'].includes(action)&&previous!==player.posture)){
+      const state=action==='chest'?player.chest:player.posture;
+      const end=action==='chest'?Date.now()+550:(state.at(-1)?.end??Date.now())+240;
+      setTimeout(()=>{
+        if(room.players.get(socket.id)!==player)return;
+        if(action==='chest'?player.chest===state&&state.active:player.posture===state)recordMission(player,'action',null,end);
+      },Math.max(0,end-Date.now())).unref();
+    }
+    ack(result);
   });
   socket.on('interaction:action',(data={},ack=()=>{})=>{if(typeof ack!=='function')return;const room=rooms.get(socket.data.roomId),p=room?.players.get(socket.id);if(!room||!p)return ack({ok:false,error:'NOT_JOINED'});if(!allow(socket,'action',12))return ack({ok:false,error:'RATE_LIMIT'});const action=data?.action;if(p.icuBed||p.doorAction)return ack({ok:false,error:'ICU_BUSY'});if(action==='stand'){
     if(oxygen.stateFor(p))return ack(oxygen.handle(p,{action:'stand'}));

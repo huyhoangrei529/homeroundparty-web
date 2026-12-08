@@ -118,11 +118,12 @@ export function installGoogleAuth(app, {port, onSessionEnd, moderation, clientIp
     res.json({ok:true});
   });
   app.get('/auth/google', noStore, (req,res) => {
-    if (!google) return res.redirect(303,'/?auth=unavailable');
+    const destination=req.query.from==='homepage'?'/trang-chu':'/';
+    if (!google) return res.redirect(303,destination+'?auth=unavailable');
     if (pending.size >= 2048) return res.status(503).send('Hãy thử đăng nhập lại sau.');
     pending.delete(readCookie(req.headers.cookie,FLOW_COOKIE));
     const state = randomToken(), verifier = randomToken(), nonce = randomToken();
-    pending.set(state,{verifier,nonce,expiresAt:Date.now()+FLOW_TTL});
+    pending.set(state,{verifier,nonce,destination,expiresAt:Date.now()+FLOW_TTL});
     res.cookie(FLOW_COOKIE,state,{...cookieOptions,maxAge:FLOW_TTL});
     const url = google.generateAuthUrl({
       access_type:'online', scope:['openid','profile','email'], state, nonce,
@@ -133,13 +134,14 @@ export function installGoogleAuth(app, {port, onSessionEnd, moderation, clientIp
   app.get('/auth/google/callback', noStore, async (req,res) => {
     const state = readCookie(req.headers.cookie,FLOW_COOKIE);
     const flow = pending.get(state);
+    const location=status=>(flow?.destination??'/')+'?auth='+status;
     if (!google || !flow || state !== req.query.state || flow.expiresAt <= Date.now()) {
-      return res.redirect(303,'/?auth=failed');
+      return res.redirect(303,location('failed'));
     }
     pending.delete(state);
     res.clearCookie(FLOW_COOKIE,cookieOptions);
     if (typeof req.query.code !== 'string' || !req.query.code || req.query.error) {
-      return res.redirect(303,'/?auth=cancelled');
+      return res.redirect(303,location('cancelled'));
     }
     try {
       const {tokens} = await google.getToken({code:req.query.code,codeVerifier:flow.verifier});
@@ -147,7 +149,7 @@ export function installGoogleAuth(app, {port, onSessionEnd, moderation, clientIp
       const identity = ticket.getPayload();
       if (!identity || identity.nonce !== flow.nonce || !/^[A-Za-z0-9_-]{1,64}$/.test(identity.sub || '') ||
           identity.email_verified!==true || typeof identity.email!=='string' || !/^[^\s@]+@[^\s@]+$/.test(identity.email)) {
-        return res.redirect(303,'/?auth=failed');
+        return res.redirect(303,location('failed'));
       }
       const principal={accountId:identity.sub,profileId:'google_'+identity.sub,
         name:typeof identity.name==='string'?identity.name.slice(0,100):'Khách',
@@ -160,7 +162,7 @@ export function installGoogleAuth(app, {port, onSessionEnd, moderation, clientIp
         res.clearCookie(SESSION_COOKIE,cookieOptions);
         rememberBlocked(digest(token),principal,Date.now()+SESSION_TTL);
         res.cookie(BLOCK_COOKIE,token,{...cookieOptions,maxAge:SESSION_TTL});
-        return res.redirect(303,'/?auth=restricted');
+        return res.redirect(303,location('restricted'));
       }
       revoke(sessionKey(req.headers.cookie));
       blocked.delete(digest(readCookie(req.headers.cookie,BLOCK_COOKIE)));
@@ -170,9 +172,9 @@ export function installGoogleAuth(app, {port, onSessionEnd, moderation, clientIp
         account:principal,ip
       });
       res.cookie(SESSION_COOKIE,token,{...cookieOptions,maxAge:SESSION_TTL});
-      res.redirect(303,'/?auth=success');
+      res.redirect(303,location('success'));
     } catch {
-      res.redirect(303,'/?auth=failed');
+      res.redirect(303,location('failed'));
     }
   });
   app.post('/api/auth/logout', noStore, (req,res) => {
