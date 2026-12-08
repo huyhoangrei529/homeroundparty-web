@@ -20,16 +20,38 @@ import {indoorWallHalfWidth,indoorWorldFloor,indoorPostureFrontLimit,t1StageWalk
 import {CHEST_FADE,CRAWL_SPEED,CRAWL_STRIDE,smoothPose,postureBusy,postureTarget,samplePosture,activePostureStep,sampleProneTransition,crawlRouteClear} from './character-postures.js';
 import {oxygenCanMove,t1SideRailBlocked} from './oxygen.js?v=4';
 import {OxygenView} from './oxygen-3d.js?v=4';
-import {IcuView} from './t1-icu-view.js';
+import {IcuView} from './t1-icu-view.js?v=20261207-07';
 import {ICU_ROOM,ICU_BOUNDS,ICU_ENTRY_X,ICU_ENTRY_Z,ICU_PASSAGE,inIcu} from './t1-icu-layout.js';
-import {T1_DOORS,T1_INNER_WALL,T1_OUTER_WALL,T1_WALL_BAYS,T1_WALL_THICKNESS,initialT1DoorStates,
-  t1DoorPose,t1DoorInRange,t1DoorsBlock,t1DoorActor} from './t1-doors.js';
+import {T1_DOORS,T1_INNER_WALL,T1_WALL_BAYS,T1_WALL_THICKNESS,initialT1DoorStates,
+  t1DoorPose,t1DoorInRange,t1DoorsBlock,t1DoorActor} from './t1-doors.js?v=20261207-04';
+import {MEDITATION_ROOM,MEDITATION_ENTRY,MEDITATION_STEP_X,MEDITATION_SHOE_LINE,MEDITATION_FISH,inMeditation,meditationGround,
+  meditationOccupantBlocked,meditationFootwearReady,meditationAudioInside,isMeditationCinemaPreset} from './meditation-layout.js?v=20261207-04';
+import {addMeditationRoom} from './meditation-view.js?v=20261207-07';
+import {createSceneTouch,planTapRoute,WALK_SPEED,RUN_SPEED,TAP_RUN_DISTANCE} from './scene-touch.js?v=20261207-07';
+import {sampleMeditation} from './meditation-session.js?v=20261207-04';
+import {dropMeditationShoes,clearMeditationShoes,updateMeditationFootwear} from './meditation-footwear.js?v=20261207-04';
+import {poseMeditation} from './meditation-pose.js?v=20261207-04';
+import {WoodenFishAudio} from './meditation-mokugyo.js?v=20261207-04';
+import {MEDITATION_WALL_WOOD,woodGrain} from './meditation-surfaces.js?v=20261207-04';
 import {cinemaFloorHeight,cinemaTreadStart,seatPosition,rowJUnitId,rowJSeatIds,seatApproachPosition,seatSittingPosition,indoorAisleCenters,outdoorAisleCenters,roomSpawnPosition,SEAT_IDS,GATHERING_BOUNDS,GATHERING_STAGE,GATHERING_PEDESTAL,GATHERING_SEAT_IDS,GATHERING_TABLE_X,GATHERING_TABLE_HALF_WIDTH,GATHERING_TABLE_HALF_DEPTH,gatheringBlocked,gatheringFloorHeight,CINEMA_SCREEN_Z,CINEMA_SCREEN_WIDTH,CINEMA_SCREEN_HEIGHT,CINEMA_SCREEN_BOTTOM,CINEMA_STAGE_TOP,CINEMA_STAGE_BACK_OFFSET,CINEMA_STAGE_FRONT_Z,SEAT_FOOTREST_DEPTH,INDOOR_SEAT_FRONT_OFFSET,OUTDOOR_SEAT_FRONT_OFFSET,INDOOR_WALL_INNER_X,INDOOR_ROOM_WALL_X,INDOOR_SEAT_WIDTH,INDOOR_ROW_J_UNIT_WIDTH,INDOOR_ROW_J_REAR_OFFSET,INDOOR_REAR_WALL_Z,OUTDOOR_SCREEN_Z,OUTDOOR_WALK_ROCKS,outdoorRockRim,outdoorGroundHeight,isOutdoorRockBlocked,isOutdoorRailBlocked,OUTDOOR_FLOOR_WIDTH,OUTDOOR_FLOOR_HALF_WIDTH,OUTDOOR_SEATING_ROW_WIDTH,OUTDOOR_SCREEN_TO_STAGE_CLEARANCE,OUTDOOR_STAGE_TOP,OUTDOOR_STAGE_BACK_Z,OUTDOOR_STAGE_FRONT_Z,OUTDOOR_DECK_START,OUTDOOR_DECK_END,OUTDOOR_REAR_AISLE_WIDTH,OUTDOOR_REAR_AISLE_START_Z,OUTDOOR_REAR_RAIL_Z,OUTDOOR_BAR_STOOL_IDS,OUTDOOR_BAR_CLEARANCE,OUTDOOR_BAR_GATE_HALF_WIDTH,OUTDOOR_WORLD_MIN_X,OUTDOOR_BAR_CENTER_X,OUTDOOR_BAR_COUNTER_CENTER_X,OUTDOOR_BAR_MENU_CENTER_X,OUTDOOR_BAR_MENU_CENTER_Z,OUTDOOR_BAR_FOOTPRINT_X,OUTDOOR_BAR_CENTER_Z,OUTDOOR_BAR_DEPTH_X,OUTDOOR_BAR_LENGTH_Z,OUTDOOR_ROW_J_Z,OUTDOOR_SEAT_WIDTH,OUTDOOR_ROW_J_SEAT_WIDTH,OUTDOOR_ROW_J_UNIT_WIDTH,OUTDOOR_SEAT_EDGE_X,OUTDOOR_ROW_J_EDGE_X,OUTDOOR_ROW_J_OUTER_SEAT_X,OUTDOOR_ROW_SEAT_PITCH,OUTDOOR_SECTION_AISLE_WIDTH,OUTDOOR_SIDE_AISLE_WIDTH,PLAZA_CHARACTER_HEIGHT,walkVector,viewRelativeHeading,shortestAngleDelta,firstPersonMovement,footrestAmount,footrestBlocks,FOOTREST_TRAVEL,FOOTREST_DURATION,findWalkPath,unpackDepthRGBA,screenFragmentVisible,PLAZA_GRID_UNIT,PLAZA_INTERACTIVE_HALF,PLAZA_FRONT_BOUNDARY,PLAZA_SIDE_WALL_REAR_Z,PLAZA_SIDE_WALL_FRONT_Z,PLAZA_BENCH_WIDTH,PLAZA_BENCH_DEPTH,PLAZA_BENCH_SEAT_Y,plazaBenchPosition,plazaBenchLocation,plazaPlanterLocation,plazaFurnitureBlocked,PLAZA_LAMP_X,PLAZA_LAMP_Z,PLAZA_BENCH_COUNT_PER_SIDE,PLAZA_BUILDING_WIDTH,PLAZA_BUILDING_INNER_X,PLAZA_BUILDING_CENTER_X,PLAZA_REAR_WALL_HEIGHT,PLAZA_SCREEN_CLEARANCE,PLAZA_STREET_LAMP_HEIGHT,PLAZA_TOWER_SCREEN_WIDTH,PLAZA_TOWER_SCREEN_HEIGHT,PLAZA_SIGN_CENTER_X,PLAZA_SIGN_WIDTH,PLAZA_REAR_WALL_Z,PLAZA_REAR_WALK_LIMIT,PLAZA_REAR_WALL_SIGN_TEXT} from './shared.js?v=20261204-03';
 
 function roundedBoxGeometry(width,height,depth,radius=.07,segments=6){
   const geometry=new THREE.BoxGeometry(width,height,depth,segments,segments,segments),p=geometry.attributes.position,half=[width/2,height/2,depth/2],core=half.map(v=>Math.max(0,v-radius));
   for(let i=0;i<p.count;i++){const v=[p.getX(i),p.getY(i),p.getZ(i)],q=v.map((n,k)=>THREE.MathUtils.clamp(n,-core[k],core[k])),d=v.map((n,k)=>n-q[k]),length=Math.hypot(...d)||1;p.setXYZ(i,q[0]+d[0]/length*radius,q[1]+d[1]/length*radius,q[2]+d[2]/length*radius);}
   geometry.computeVertexNormals();return geometry;
+}
+const casualFootwearGeometries=new Map();
+function casualFootwearGeometry(style='shoes'){
+  if(style!=='sandals'&&style!=='slippers')style='shoes';
+  if(casualFootwearGeometries.has(style))return casualFootwearGeometries.get(style);
+  let geometry;
+  if(style==='sandals'||style==='slippers'){
+    const sole=roundedBoxGeometry(.27,.046,.39,.022,3).translate(0,-.047,0);
+    const upper=style==='sandals'?new THREE.TorusGeometry(.102,.021,7,14,Math.PI).translate(0,-.018,.055):
+      roundedBoxGeometry(.24,.09,.15,.035,4).translate(0,.012,.079);
+    geometry=mergeGeometries([sole,upper]);sole.dispose();upper.dispose();
+  }else geometry=roundedBoxGeometry(.29,.14,.39,.04,3);
+  casualFootwearGeometries.set(style,geometry);return geometry;
 }
 let sharedFormalShoeUpperGeometry=null,sharedFormalShoeSoleGeometry=null,sharedFormalLaceGeometry=null;
 function formalShoeFootprint(scale=1){
@@ -468,8 +490,12 @@ export class World3D {
     this.renderer.domElement.tabIndex=0;this.renderer.domElement.setAttribute('aria-label','Cinema 3D');this.renderer.domElement.style.outline='none';
     addEventListener('resize',()=>this.resize());
     const movementKeys=new Set([...DIRECTION_KEYS,'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight','Space']);
+    this.sceneTouch=createSceneTouch({allowed:()=>this.touchInputAllowed?.(),move:input=>this.setTouchStick(input),
+      look:(x,y)=>this.dragTouchLook(x,y),
+      zoom:delta=>{if(!this.spotlightPick)this.zoom(delta);},tap:event=>this.tapScene(event)});
     addEventListener('keydown',e=>{
-      if(!movementKeys.has(e.code)||e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
+      if(e.defaultPrevented||this.gameplayKeyboardBlocked?.(e)||this.renderer.domElement.closest('[inert]')||
+        !movementKeys.has(e.code)||e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
       if(e.code==='Space'&&e.target?.closest?.('button,a,[role="button"]'))return;
       e.preventDefault();
       if(e.code==='Space'&&!e.repeat)this.requestJump();
@@ -478,7 +504,10 @@ export class World3D {
       }
       this.keys[e.code]=true;
     },true);
-    addEventListener('keyup',e=>{this.keys[e.code]=false;delete this.keyOrder[e.code];delete this.keyHeading[e.code];},true);
+    addEventListener('keyup',e=>{
+      this.keys[e.code]=false;delete this.keyOrder[e.code];delete this.keyHeading[e.code];
+      if(e.code.startsWith('Shift')&&!this.keys.ShiftLeft&&!this.keys.ShiftRight)this.sprintSuppressed=false;
+    },true);
     addEventListener('blur',()=>this.resetControls());
     document.addEventListener('visibilitychange',()=>{if(document.hidden)this.resetControls();});
     // In cinema iframe mode the canvas lets pointer events through to the
@@ -490,30 +519,24 @@ export class World3D {
       }, options);
     };
     onSceneInput('pointerdown',e=>{
+      if(e.dismissedGameplayPanel){this.ignoreTouchClickUntil=performance.now()+750;return;}
       if(e.pointerType==='touch'){
         this.ignoreTouchClickUntil=performance.now()+750;
-        if(e.dismissedGameplayPanel||this.touchCamera||!this.touchInputAllowed?.())return;
-        this.touchCamera={id:e.pointerId,target:e.target,x:e.clientX,y:e.clientY,
-          dragging:false,shared:Boolean(this.touchKeys),orbit:this.cameraOrbitEnabled&&!this.spotlightPick};
-        e.target.setPointerCapture(e.pointerId);
+        this.sceneTouch.start(e,Boolean(this.touchKeys));
         return;
       }
       this.ignoreTouchClickUntil=0;
+      this.pointer.dragged=false;
       if(e.button!==0||!this.cameraOrbitEnabled||this.spotlightPick)return;
       this.focusControls();
-      Object.assign(this.pointer,{down:true,id:e.pointerId,x:e.clientX,y:e.clientY});
+      Object.assign(this.pointer,{down:true,id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY});
       e.target.setPointerCapture(e.pointerId);
     });
     onSceneInput('pointermove',e=>{
       if(e.pointerType==='touch'){
-        const touch=this.touchCamera;
-        if(touch?.id!==e.pointerId)return;
-        const dx=e.clientX-touch.x,dy=e.clientY-touch.y;
-        if(!touch.dragging&&Math.hypot(dx,dy)<6)return;
-        touch.dragging=true;
-        if(touch.orbit&&this.cameraOrbitEnabled)this.rotateCamera(dx,dy);
-        touch.x=e.clientX;touch.y=e.clientY;
+        this.sceneTouch.update(e);
       }else if(this.pointer.down&&this.pointer.id===e.pointerId){
+        this.pointer.dragged||=Math.hypot(e.clientX-this.pointer.startX,e.clientY-this.pointer.startY)>6;
         this.rotateCamera(e.clientX-this.pointer.x,e.clientY-this.pointer.y);
         this.pointer.x=e.clientX;this.pointer.y=e.clientY;
       }
@@ -523,19 +546,20 @@ export class World3D {
         if(this.pointer.id===e.pointerId)this.pointer.down=false;
         return;
       }
-      const gesture=this.touchCamera;
-      if(gesture?.id!==e.pointerId)return;
-      this.touchCamera=null;
       this.ignoreTouchClickUntil=performance.now()+750;
-      if(tap&&!gesture.dragging&&!gesture.shared&&this.touchInputAllowed?.()&&!this.pick(e))this.startPlazaTouchZoom();
+      this.sceneTouch.finish(e,tap);
     };
     onSceneInput('pointerup',e=>finishPointer(e,true));
-    onSceneInput('pointercancel',e=>finishPointer(e,false));
+    onSceneInput('pointercancel',e=>e.pointerType==='touch'?this.cancelTouchCamera():finishPointer(e,false));
     onSceneInput('lostpointercapture',e=>finishPointer(e,false));
     onSceneInput('wheel',e=>{if(this.cameraMode==='first')return;e.preventDefault();this.zoom(-Math.sign(e.deltaY));},{passive:false});
     onSceneInput('click',e=>{
-      if(e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||performance.now()<(this.ignoreTouchClickUntil??0))return;
+      if(this.pointer.dragged||e.pointerType==='touch'||e.sourceCapabilities?.firesTouchEvents||performance.now()<(this.ignoreTouchClickUntil??0))return;
       this.pick(e);
+    });
+    document.addEventListener('focusin',e=>{
+      if(!e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
+      this.clearKeyboardInput();this.cancelTapNavigation();this.cancelTouchCamera();
     });
   }
   rotateCamera(dx,dy){
@@ -550,31 +574,42 @@ export class World3D {
     const max=first?(gathering?1.42:.76):(gathering?1.32:.72);
     this.pointer.pitch=THREE.MathUtils.clamp(this.pointer.pitch+dy*.003,min,max);
   }
+  dragTouchLook(dx,dy){
+    if(this.spotlightPick)return;
+    if(this.cameraMode==='wide'){
+      this.plazaTouchLook=this.cameraPresetTarget?.clone();
+      this.cameraPresetTarget=null;this.cameraMode=this.cameraPresetName='third';this.cameraOrbitEnabled=true;
+      this.onTouchCameraChanged?.();
+    }
+    if(this.cameraOrbitEnabled)this.rotateCamera(dx,dy);
+  }
   requestJump(){
-    if(!this.local||this.seatAction||this.local.userData.wheelchairId||this.local.userData.action?.kind==='jumpControl')return;
+    if(!this.local||this.seatAction||this.local.userData.wheelchairId||this.local.userData.action?.kind==='jumpControl'||
+      this.roomId===T1_CINEMA_ID&&inMeditation(this.local.position.x,this.local.position.z)&&
+      Math.abs(this.local.position.x-MEDITATION_STEP_X)<1.05)return;
     this.seatPath=null;
     this.onJump?.();
   }
   setTouchKeys(keys){
+    if(this.touchKeys?.ShiftLeft&&!keys?.ShiftLeft)this.sprintSuppressed=false;
     this.touchKeys=keys;
-    if(keys&&this.touchCamera)this.touchCamera.shared=true;
+    if(keys)this.sceneTouch.share();
+    if(keys&&DIRECTION_KEYS.some(code=>keys[code]))this.cancelTapNavigation();
   }
   cancelTouchCamera(){
-    const touch=this.touchCamera;
-    this.touchCamera=null;
-    if(touch?.target.hasPointerCapture(touch.id))touch.target.releasePointerCapture(touch.id);
+    this.sceneTouch?.clear();
   }
-  startPlazaTouchZoom(){
-    if(this.mode!=='plaza'||!this.local||this.plazaTouchZoomDone||!['third','wide'].includes(this.cameraMode))return;
-    this.plazaTouchZoomDone=true;
-    if(this.cameraMode==='wide'){
-      this.plazaTouchLook=this.cameraPresetTarget?.clone();
-      this.cameraPresetTarget=null;
-      this.cameraMode=this.cameraPresetName='third';
-      this.cameraOrbitEnabled=true;
-    }
-    this.cameraDistanceTarget=MIN_ORBIT_DISTANCE;
-    this.onTouchCameraChanged?.();
+  setTouchStick(input){
+    if(input?.moving)this.cancelTapNavigation();
+    this.touchStick=input?.moving?input:null;
+    this.onTouchStick?.(input&&{...input,fast:input.fast&&this.canTouchSprint()});
+  }
+  cancelTapNavigation(){
+    if(this.seatPath?.tap)this.seatPath=null;
+  }
+  clearKeyboardInput(){
+    this.keys=Object.create(null);this.keyOrder=Object.create(null);this.keyHeading=Object.create(null);
+    this.sprintSuppressed=false;
   }
   setGraphicsQuality(mode){
     this.graphicsQuality=mode==='performance'?'performance':'high';
@@ -615,6 +650,21 @@ export class World3D {
     }
     if(this.mode!=='cinema')return position;
     const player=this.local?.position;
+    if(this.roomId===T1_CINEMA_ID&&player){
+      const active=inMeditation(player.x,player.z),entry=MEDITATION_ENTRY,room=MEDITATION_ROOM;
+      const near=Math.abs(player.x-entry.x)<3.15&&Math.abs(player.z-entry.z)<1.27;
+      if((active||near)&&position.x<entry.x+.43&&position.x>room.maxX-.14){
+        position.z=THREE.MathUtils.clamp(position.z,entry.z-entry.half+.15,entry.z+entry.half-.15);
+        position.y=THREE.MathUtils.clamp(position.y,.18,3.35);
+        return position;
+      }
+      if(active){
+        position.x=THREE.MathUtils.clamp(position.x,room.minX+.15,room.maxX-.14);
+        position.z=THREE.MathUtils.clamp(position.z,room.minZ+.15,room.maxZ-.15);
+        position.y=THREE.MathUtils.clamp(position.y,.18,room.height-.15);
+        return position;
+      }
+    }
     if(this.icu&&player){
       const near=Math.abs(player.z-ICU_ENTRY_Z)<1.27&&Math.abs(player.x-ICU_ENTRY_X)<3.15;
       const inWard=inIcu(player.x,player.z);
@@ -1105,6 +1155,10 @@ export class World3D {
       }
       const bits=element._depthOcclusionBits,position=new THREE.Vector3();let changed=false,index=0;for(let y=0;y<mh;y++){const localY=(.5-y/(mh-1))*params.height;for(let x=0;x<mw;x++,index++){position.set((x/(mw-1)-.5)*params.width,localY,0).applyMatrix4(mesh.matrixWorld).project(this.camera);let visible=0;if(position.z>=-1&&position.z<=1&&position.x>=-1&&position.x<=1&&position.y>=-1&&position.y<=1){const px=Math.min(width-1,Math.max(0,Math.round((position.x*.5+.5)*(width-1)))),py=Math.min(height-1,Math.max(0,Math.round((position.y*.5+.5)*(height-1)))),offset=(py*width+px)*4,sceneDepth=unpackDepthRGBA(this.occlusionReadback[offset],this.occlusionReadback[offset+1],this.occlusionReadback[offset+2],this.occlusionReadback[offset+3]),screenDepth=position.z*.5+.5;visible=screenFragmentVisible(screenDepth,sceneDepth)?255:0;}if(bits[index]!==visible){bits[index]=visible;changed=true;}}}if(!changed&&element._depthOcclusionMask)continue;const ctx=canvas.getContext('2d',{alpha:true}),image=ctx.createImageData(mw,mh);for(let i=0,p=3;i<bits.length;i++,p+=4)image.data[p]=bits[i];ctx.putImageData(image,0,0);element.dataset.depthOcclusionVisibility=(bits.reduce((sum,value)=>sum+(value?1:0),0)/bits.length).toFixed(3);const mask=canvas.toDataURL('image/png'),url=`url("${mask}")`;element.style.maskImage=url;element.style.webkitMaskImage=url;element.style.maskSize='100% 100%';element.style.webkitMaskSize='100% 100%';element.style.maskMode='alpha';element.style.webkitMaskSourceType='alpha';element._depthOcclusionMask=true;}}
   clearWorld(){
+    this.onMeditationFrame?.(null);
+    this.onMeditationAudioFrame?.(null);
+    this.meditationWarmup?.();
+    this.meditationWarmup=null;
     this.resetControls();
     this.footrestTracks={};
     this.seatFootrests=new Map();
@@ -1121,6 +1175,10 @@ export class World3D {
     this.clearCinemaVideo();
     this.icu?.dispose();
     this.icu=null;
+    this.meditation=null;
+    this.meditationCameraObstacles=null;
+    this.meditationOccupancy=null;
+    this.localMeditationShoes=null;
     this.clearTowerMedia();
     this.setCssActive(false);
     this.occlusionDepthTarget?.dispose();
@@ -1149,6 +1207,7 @@ export class World3D {
         if(!material)continue;
         materials.add(material);
         if(material.map)textures.add(material.map);
+        if(material.envMap)textures.add(material.envMap);
       }
     });
     for(const texture of textures)texture.dispose();
@@ -1190,12 +1249,15 @@ export class World3D {
   groundHeight(x, z, footContact = false) {
     if(this.mode==='gathering')return gatheringFloorHeight(x,z);
     if(this.icu&&inIcu(x,z))return 0;
+    if(this.roomId===T1_CINEMA_ID&&inMeditation(x,z))return meditationGround(x,z,footContact);
     return this.roomId === 'outdoor' ? outdoorGroundHeight(x,z,footContact)
       : indoorWorldFloor(x,z,this.roomId,footContact);
   }
   isBlocked(x,z,r=.31){
     if(this.icu?.blocks(x,z,r))return true;
     if(this.t1DoorView&&t1DoorsBlock(this.t1DoorView.states,this.t1DoorTime(),x,z,r))return true;
+    if(this.roomId===T1_CINEMA_ID&&meditationOccupantBlocked(x,z,r,this.meditationOccupancy,
+      this.local?.userData.id,this.local?.position))return true;
     if(this.oxygen){
       const y=this.groundHeight(x,z,true),owner=this.local?.userData.id;
       if(this.oxygen.blocks(x,z,y,r,owner)||t1SideRailBlocked(x,z,r)||t1StageWalkBlocked(x,z,r))return true;
@@ -1223,6 +1285,7 @@ export class World3D {
       }
     }
     if(this.mode==='gathering')return gatheringBlocked(x,z,r);
+    if(this.roomId===T1_CINEMA_ID&&inMeditation(x,z))return false;
     if(this.seatFootrests.size){
       const time=this.postureTime(performance.now());
       for(const [id,track] of Object.entries(this.footrestTracks)){
@@ -1233,14 +1296,26 @@ export class World3D {
       (this.roomId==='outdoor'&&this.mode==='cinema'&&(isOutdoorRockBlocked(x,z,r)||isOutdoorRailBlocked(x,z)))||
       this.solidColliders.some(b=>x+r>b.minX&&x-r<b.maxX&&z+r>b.minZ&&z-r<b.maxZ);
   }
-  moveWithCollision(dx,dz){
+  moveWithCollision(dx,dz,dt=1/60){
     if(!this.local)return;
-    const position=this.local.position,x=position.x,z=position.z,nx=x+dx,nz=z+dz;
+    const position=this.local.position,u=this.local.userData;
+    const meditation=this.roomId===T1_CINEMA_ID&&inMeditation(position.x,position.z);
+    if(meditation&&Math.abs(position.x-MEDITATION_STEP_X)<.92){
+      dx=THREE.MathUtils.clamp(dx,-3.7*dt,3.7*dt);
+    }
+    const steps=this.roomId===T1_CINEMA_ID?Math.max(1,Math.ceil(Math.hypot(dx,dz)/.13)):1;
     const blocked=(targetX,targetZ)=>this.isBlocked(targetX,targetZ)||
       this.roomId===T1_CINEMA_ID&&t1StageRouteBlocked(position.x,position.z,targetX,targetZ);
-    if(!blocked(nx,nz)){position.x=nx;position.z=nz;return;}
-    if(!blocked(nx,z))position.x=nx;
-    if(!blocked(position.x,nz))position.z=nz;
+    for(let i=0;i<steps;i++){
+      const {x,z}=position,nz=z+dz/steps;
+      let nx=x+dx/steps;
+      if(meditation&&dx<0&&!meditationFootwearReady(u.meditationFootwear,u.avatarAppearance)){
+        nx=Math.max(MEDITATION_SHOE_LINE,nx);
+      }
+      if(!blocked(nx,nz)){position.x=nx;position.z=nz;continue;}
+      if(!blocked(nx,z))position.x=nx;
+      if(!blocked(position.x,nz))position.z=nz;
+    }
   }
   postureTime(now=performance.now()){
     return this.emoteClock?this.emoteClock.serverTime+now-this.emoteClock.receivedAt:Date.now();
@@ -1248,7 +1323,29 @@ export class World3D {
   syncPosture(avatar,state){
     if(!avatar||!Object.hasOwn(state,'posture'))return;
     const u=avatar.userData;
-    const changed=(u.posture?.at(-1)?.start??null)!==(state.posture?.at(-1)?.start??null);
+    if(Object.hasOwn(state,'meditationFootwear')){
+      const previous=u.meditationFootwear,next=state.meditationFootwear;
+      u.meditationFootwear=next;
+      if(previous&&!previous.bare&&next?.bare&&Number.isFinite(state.x)){
+        avatar.position.set(state.x,state.y,state.z);u.seatOffset=null;
+      }
+      if(u.local&&previous?.at!==next?.at){
+        clearMeditationShoes(this.localMeditationShoes);this.localMeditationShoes=null;
+        if(next&&!next.bare){
+          this.placeLocalAtSeat(state);
+          avatar.rotation.y=state.rotation;
+          this.localMeditationShoes=dropMeditationShoes(this.meditation??this.scene,avatar,state);
+        }
+      }
+    }
+    const meditationChanged=Object.hasOwn(state,'meditationCushion')&&Boolean(u.meditationCushion||state.meditationCushion)&&
+      u.meditationCushion!==state.meditationCushion;
+    if(Object.hasOwn(state,'meditationCushion'))u.meditationCushion=state.meditationCushion;
+    if(Object.hasOwn(state,'meditation')){
+      u.meditation=state.meditation;
+      if(!u.meditation&&meditationChanged){u.meditationLegPose=null;u.floorPose=0;}
+    }
+    const changed=meditationChanged||(u.posture?.at(-1)?.start??null)!==(state.posture?.at(-1)?.start??null);
     u.posture=state.posture;
     u.chest=state.chest;
     if(changed&&u.local){
@@ -1257,13 +1354,16 @@ export class World3D {
       this.sTurnRequested=false;
       u.crawlThrottle=0;
       u.crawlPhase=0;
-      if(Number.isFinite(state.x)&&!u.seated&&Math.hypot(avatar.position.x-state.x,avatar.position.z-state.z)>.035){
+      if(Number.isFinite(state.x)&&!u.seated&&!u.meditation&&(meditationChanged||Math.hypot(avatar.position.x-state.x,avatar.position.z-state.z)>.035)){
         this.placeLocalAtSeat(state);
       }
     }
   }
   blocksStandingMovement(){
     if(this.icu?.patient(this.local?.userData.id)||this.doorActor(this.local))return true;
+    if(this.local?.userData.meditationCushion)return true;
+    const footwear=this.local?.userData.meditationFootwear;
+    if(footwear&&!footwear.bare)return true;
     const steps=this.local?.userData.posture;
     return postureTarget(steps)!=='standing'||postureBusy(steps,this.postureTime());
   }
@@ -1273,7 +1373,8 @@ export class World3D {
     const heading=u.rotation??avatar.rotation.y;
     // S can back out of a narrow space where there is no room for the
     // whole prone body to turn through a half-circle.
-    const sNewest=this.touchKeys?this.touchKeys.KeyS&&!this.touchKeys.KeyW&&!this.touchKeys.KeyA&&!this.touchKeys.KeyD:
+    const sNewest=this.touchStick?this.touchStick.y>0&&Math.abs(this.touchStick.x)<this.touchStick.y*.4:
+      this.touchKeys?this.touchKeys.KeyS&&!this.touchKeys.KeyW&&!this.touchKeys.KeyA&&!this.touchKeys.KeyD:
       this.keys.KeyS&&DIRECTION_KEYS.every(key=>!this.keys[key]||this.keyOrder[key]<=this.keyOrder.KeyS);
     const backward=input&&sNewest&&Math.abs(shortestAngleDelta(heading,input.heading))>Math.PI*.60;
     const desired=input?input.heading+(backward?Math.PI:0):heading;
@@ -1300,31 +1401,44 @@ export class World3D {
   movementHeadingForKey(code){const forward=new THREE.Vector3();if(this.cameraMode==='first'&&this.local){const yaw=this.local.rotation.y+(this.cameraYaw??this.pointer.yaw);forward.set(Math.sin(yaw),0,Math.cos(yaw));}else{this.camera.getWorldDirection(forward);forward.y=0;if(forward.lengthSq()<1e-6){const yaw=Math.PI-(this.cameraYaw??this.pointer.yaw);forward.set(Math.sin(yaw),0,Math.cos(yaw));}else forward.normalize();}return viewRelativeHeading(forward,code);}
   getMovementInput(){
     const facing=this.local?.userData.rotation??this.local?.rotation.y??0;
-    if(this.cameraMode==='first'&&!this.local?.userData.wheelchairId&&postureTarget(this.local?.userData.posture)!=='prone'){
-      const yaw=this.firstPersonHeading??(this.local?.rotation.y??0)+(this.cameraYaw??this.pointer.yaw);
-      return firstPersonMovement(this.touchKeys??this.keys,yaw);
-    }
-    if(this.touchKeys){
-      const movement=firstPersonMovement(this.touchKeys,this.movementHeadingForKey('KeyW')??facing);
-      return movement&&{heading:movement.heading,fast:movement.fast,cameraRelative:true};
-    }
-    return movementInput(this.keys,this.keyOrder,key=>this.keyHeading[key]??this.movementHeadingForKey(key),facing);
+    const first=this.cameraMode==='first'&&!this.local?.userData.wheelchairId&&postureTarget(this.local?.userData.posture)!=='prone';
+    const keys=this.touchKeys??this.keys;
+    let movement;
+    if(first||this.touchStick||this.touchKeys){
+      const yaw=first?this.firstPersonHeading??(this.local?.rotation.y??0)+(this.cameraYaw??this.pointer.yaw):
+        this.movementHeadingForKey('KeyW')??facing;
+      if(this.touchStick){
+        const {x,y,fast}=this.touchStick;
+        movement={heading:yaw+Math.atan2(x,-y),facing:first?yaw:undefined,cameraRelative:true,fast:fast&&this.canTouchSprint()};
+      }else{
+        movement=firstPersonMovement(keys,yaw);
+        if(movement&&!first)delete movement.facing;
+      }
+    }else movement=movementInput(this.keys,this.keyOrder,key=>this.keyHeading[key]??this.movementHeadingForKey(key),facing);
+    if(movement&&this.sprintSuppressed)movement.fast=false;
+    return movement;
+  }
+  canTouchSprint(){
+    const u=this.local?.userData;
+    return Boolean(u&&!u.seated&&!u.wheelchairId&&!u.chest?.active&&!this.localSeat&&!this.localBench&&!this.seatAction&&
+      !this.blocksStandingMovement()&&!u.action&&!this.oxygen?.owned(u.id));
   }
   focusControls(){this.renderer.domElement.focus({preventScroll:true});}
   resetControls(){
     this.firstPersonHeading=undefined;this.firstPersonOrbitYaw=undefined;
-    this.keys=Object.create(null);this.keyOrder=Object.create(null);this.keyHeading=Object.create(null);
+    this.clearKeyboardInput();
     this.seatPath=null;this.sTurnRequested=false;this.turnAround=null;this.pointer.down=false;
     this.touchKeys=null;this.cancelTouchCamera();this.onControlsReset?.();
   }
   setInitialRoomCamera(spawn,{yaw=-.45,pitch=.42,distance=28,mode='wide'}={}){this.cameraMode=mode;this.cameraPresetName=mode;this.cameraOrbitEnabled=mode==='third';this.cameraPresetTarget=null;this.camera.fov=60;this.camera.updateProjectionMatrix();this.pointer.yaw=yaw;this.pointer.pitch=pitch;this.cameraYaw=yaw;this.cameraPitch=pitch;this.cameraDistance=distance;this.cameraDistanceTarget=distance;this.cameraDistanceLimit=this.mode==='plaza'?PLAZA_MAX_CAMERA_DISTANCE:distance;this.cameraTargetBias.set(0,0,0);const focus=new THREE.Vector3(spawn.x,spawn.y+1.05,spawn.z),horizontal=distance*Math.cos(pitch),offset=new THREE.Vector3(-Math.sin(yaw)*horizontal,Math.sin(pitch)*distance,Math.cos(yaw)*horizontal);this.camera.position.copy(focus).add(offset);this.camera.lookAt(focus);}
-  makePlaza(){this.roomId='plaza';this.mode='plaza';this.clearWorld();this.plazaTouchZoomDone=false;this.plazaTouchLook=null;this.boxGeometryCache=new Map();this.scene.background=new THREE.Color('#274967');this.scene.fog=new THREE.Fog('#274967',35,100);
-    const ground=new THREE.Mesh(new THREE.PlaneGeometry(90,90),this.mat('#477da5'));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;ground.receiveShadow=true;this.scene.add(ground);
+  makePlaza(){this.roomId='plaza';this.mode='plaza';this.clearWorld();this.plazaTouchLook=null;this.boxGeometryCache=new Map();this.scene.background=new THREE.Color('#274967');this.scene.fog=new THREE.Fog('#274967',35,100);
+    const ground=new THREE.Mesh(new THREE.PlaneGeometry(90,90),this.mat('#477da5'));ground.rotation.x=-Math.PI/2;ground.position.y=-.08;ground.receiveShadow=true;ground.userData.walkSurface=true;this.scene.add(ground);
     // Perspective plaza paving and illuminated walkways.
     const tileCountX=PLAZA_INTERACTIVE_HALF*2/PLAZA_GRID_UNIT,tileCountZ=(PLAZA_FRONT_BOUNDARY-PLAZA_SIDE_WALL_REAR_Z)/PLAZA_GRID_UNIT,tileGeometry=new THREE.BoxGeometry(PLAZA_GRID_UNIT-.04,.08,PLAZA_GRID_UNIT-.04),tileMaterial=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.9}),tileMesh=new THREE.InstancedMesh(tileGeometry,tileMaterial,tileCountX*tileCountZ),tileMatrix=new THREE.Matrix4(),tileColor=new THREE.Color();let tileIndex=0;for(let ix=0;ix<tileCountX;ix++)for(let iz=0;iz<tileCountZ;iz++){tileMatrix.makeTranslation(-PLAZA_INTERACTIVE_HALF+PLAZA_GRID_UNIT/2+ix*PLAZA_GRID_UNIT,-.04,PLAZA_SIDE_WALL_REAR_Z+PLAZA_GRID_UNIT/2+iz*PLAZA_GRID_UNIT);tileMesh.setMatrixAt(tileIndex,tileMatrix);tileColor.set((ix+iz)%2?'#5689ad':'#4e7fa3');tileMesh.setColorAt(tileIndex,tileColor);tileIndex++;}tileMesh.instanceMatrix.needsUpdate=true;if(tileMesh.instanceColor)tileMesh.instanceColor.needsUpdate=true;tileMesh.receiveShadow=true;this.scene.add(tileMesh);
     this.addNeonLine(this.scene,-PLAZA_INTERACTIVE_HALF,PLAZA_SIDE_WALL_REAR_Z,-PLAZA_INTERACTIVE_HALF,PLAZA_FRONT_BOUNDARY,'#53d9ef');this.addNeonLine(this.scene,PLAZA_INTERACTIVE_HALF,PLAZA_SIDE_WALL_REAR_Z,PLAZA_INTERACTIVE_HALF,PLAZA_FRONT_BOUNDARY,'#53d9ef');
 
     this.addPlazaWalkwayLights();
+    tileMesh.userData.walkSurface=true;
     const sideStartZ = PLAZA_REAR_WALL_Z + .3;
     const wallLength = PLAZA_SIDE_WALL_FRONT_Z - sideStartZ, wallCenterZ = (PLAZA_SIDE_WALL_FRONT_Z + sideStartZ) / 2;
     const bayEdges=[sideStartZ,...PLAZA_LAMP_Z,PLAZA_SIDE_WALL_FRONT_Z];
@@ -1727,16 +1841,13 @@ export class World3D {
     geometry.computeVertexNormals();
     const floor = new THREE.Mesh(geometry, material);
     floor.name = 'Cinema treads and apron';
+    floor.userData.walkSurface=true;
     floor.receiveShadow = true;
     this.scene.add(floor);
   }
 
-  addWallBaseLighting(runs,color,name,{flatPerimeter=false}={}){
-    const group=new THREE.Group();group.name=name;group.userData.cinemaLightingGroup='wallBase';
-    const strips=new THREE.Group();group.add(strips);
-    const led=new THREE.MeshStandardMaterial({color:0x000000,metalness:flatPerimeter?0:1,
-      emissive:color,emissiveIntensity:1.12,roughness:.56});
-    const glow=new THREE.ShaderMaterial({
+  makeLedWashMaterial(color){
+    return new THREE.ShaderMaterial({
       uniforms:{tint:{value:new THREE.Color(color)},strength:{value:.105}},
       transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,
       vertexShader:`varying vec2 surface;void main(){surface=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
@@ -1745,6 +1856,14 @@ export class World3D {
         #include <colorspace_fragment>
         }`
     });
+  }
+
+  addWallBaseLighting(runs,color,name,{flatPerimeter=false}={}){
+    const group=new THREE.Group();group.name=name;group.userData.cinemaLightingGroup='wallBase';
+    const strips=new THREE.Group();group.add(strips);
+    const led=new THREE.MeshStandardMaterial({color:0x000000,metalness:flatPerimeter?0:1,
+      emissive:color,emissiveIntensity:1.12,roughness:.56});
+    const glow=this.makeLedWashMaterial(color);
     const vertices=[],uv=[],indices=[];
     const wash=(a,b,delta,endDelta=delta)=>{
       const i=vertices.length/3;
@@ -2035,6 +2154,10 @@ export class World3D {
     if(door.id==='right'){
       const hospital=this.mat('#f1f4f5',.54);
       leaf.material=[hospital,panel,panel,panel,panel,panel];
+    }else{
+      const hall=new THREE.MeshStandardMaterial({color:MEDITATION_WALL_WOOD,map:woodGrain(),roughness:.85,
+        emissive:MEDITATION_WALL_WOOD,emissiveIntensity:.22});
+      leaf.material=[panel,hall,panel,panel,panel,panel];
     }
     this.cameraObstacles.push(leaf);
     const face=-door.side*(door.depth+.003);
@@ -2046,17 +2169,12 @@ export class World3D {
     }
     pivot.userData.handles=[];
     for(const [offset,side] of [[door.depth+.035,-door.side],[.035,door.side]]){
-      if(door.id==='left'){
-        const handle=this.addBox(pivot,side*offset,1.43,door.width-.24,.072,.044,.23,hardware);
-        handle.name='T1 door lever handle';
-      }else{
-        const lever=new THREE.Group();
-        lever.position.set(side*offset,1.43,door.width-.13);
-        pivot.add(lever);pivot.userData.handles.push(lever);
-        const handle=this.addBox(lever,side*.016,0,-.107,.061,.043,.232,hardware);
-        handle.name='T1 door lever handle';
-        this.addBox(lever,side*.008,0,0,.08,.064,.057,hardware);
-      }
+      const lever=new THREE.Group();
+      lever.position.set(side*offset,1.43,door.width-.13);
+      pivot.add(lever);pivot.userData.handles.push(lever);
+      const handle=this.addBox(lever,side*.016,0,-.107,.061,.043,.232,hardware);
+      handle.name='T1 door lever handle';
+      this.addBox(lever,side*.008,0,0,.08,.064,.057,hardware);
       this.addBox(pivot,side*(offset-.025),1.43,door.width-.13,.032,.20,.071,hardware);
     }
     this.t1DoorView.pivots.set(door.id,pivot);
@@ -2067,13 +2185,44 @@ export class World3D {
     if(!view||snapshot?.roomId!==this.roomId||snapshot.revision<=view.revision)return;
     view.states=snapshot.doors;
     view.revision=snapshot.revision;
-    view.time=snapshot.time;
-    view.receivedAt=performance.now();
-    this.updateT1Doors(view.receivedAt);
+    const now=performance.now(),offset=snapshot.time-now;
+    view.offset=view.offset==null?offset:view.offset+THREE.MathUtils.clamp(offset-view.offset,-24,24)*.14;
+    this.updateT1Doors(now);
   }
 
   t1DoorTime(now=performance.now()){
-    return this.t1DoorView.time+now-this.t1DoorView.receivedAt;
+    return this.t1DoorView.offset==null?Date.now():now+this.t1DoorView.offset;
+  }
+
+  prepareMeditationRoom(){
+    if(this.meditation||this.roomId!==T1_CINEMA_ID)return;
+    const start=this.cameraObstacles.length;
+    this.meditation=addMeditationRoom(this);
+    this.meditationCameraObstacles=this.cameraObstacles.slice(start);
+    this.meditation.visible=false;
+  }
+
+  scheduleMeditationWarmup(){
+    const view=this.t1DoorView;
+    const prepare=()=>{
+      this.meditationWarmup=null;
+      if(this.t1DoorView!==view)return;
+      this.prepareMeditationRoom();
+      if(!this.meditation?.visible){
+        const camera=this.camera.clone();
+        camera.layers.disable(CINEMA_BEAM_LAYER);
+        this.meditation.visible=true;
+        try{this.renderer.compileAsync(this.scene,camera).catch(()=>{});}
+        finally{this.meditation.visible=false;}
+      }
+    };
+    if(window.requestIdleCallback){
+      const id=requestIdleCallback(prepare,{timeout:1600});
+      this.meditationWarmup=()=>cancelIdleCallback(id);
+    }else{
+      const id=setTimeout(prepare,230);
+      this.meditationWarmup=()=>clearTimeout(id);
+    }
   }
 
   updateT1Doors(now){
@@ -2085,13 +2234,23 @@ export class World3D {
       pivot.rotation.y=door.side*pose.angle;
       for(const lever of pivot.userData.handles)lever.rotation.x=-(pose.handle??0)*.62;
     }
+    const player=this.local?.position;
+    if(player){
+      const inside=inMeditation(player.x,player.z),cameraInside=inMeditation(this.camera.position.x,this.camera.position.z);
+      const open=Math.abs(this.t1DoorView.pivots.get('left').rotation.y)>.012;
+      if(!this.meditation&&(inside||open))this.prepareMeditationRoom();
+      if(this.meditation){
+        this.meditation.visible=inside||cameraInside||open;
+        if(this.meditation.visible)this.meditation.userData.animateAltar?.(now,this.camera.position);
+      }
+    }
   }
 
   doorActor(avatar,now=performance.now()){
     if(!avatar||!this.t1DoorView)return null;
-    const view=this.t1DoorView,state=view.states.right;
-    if(state?.actor!==avatar.userData.id)return null;
-    return t1DoorActor(T1_DOORS[1],state,this.t1DoorTime(now));
+    const {states}=this.t1DoorView;
+    const door=T1_DOORS.find(item=>states[item.id]?.actor===avatar.userData.id);
+    return door?t1DoorActor(door,states[door.id],this.t1DoorTime(now)):null;
   }
 
   poseDoorActor(avatar,door){
@@ -2100,7 +2259,7 @@ export class World3D {
     const weight=door.reach,handWorld=new THREE.Vector3(door.hand.x,door.hand.y,door.hand.z);
     const gap=Math.hypot(door.hand.x-avatar.position.x,door.hand.z-avatar.position.z);
     const lean=THREE.MathUtils.clamp(gap*.58,.14,.36);
-    applyAvatarAction(avatar,{weight,handWeight:0,leanX:lean,twist:-.22,upperBodyBob:-.017},1,ACTION_LEG_RIG);
+    applyAvatarAction(avatar,{weight,handWeight:0,leanX:lean,twist:door.twist,upperBodyBob:-.017},1,ACTION_LEG_RIG);
     u.upperBodyRig.position.z+=Math.max(0,gap-.41)*.48*weight;
     const local=u.upperBodyRig.worldToLocal(handWorld);
     const index=door.handIndex,direction=index===0?-1:1;
@@ -2117,6 +2276,22 @@ export class World3D {
     avatar.rotation.y=avatar.userData.rotation=point.rotation;
     if(!avatar.userData.local)avatar.userData.target.copy(avatar.position);
     else {this.seatPath=null;this.sTurnRequested=false;this.turnAround=null;}
+  }
+
+  meditationActor(avatar,now){
+    const u=avatar.userData;
+    u.meditationFrame=u.meditation?sampleMeditation(u.meditation,this.postureTime(now)):null;
+    return u.meditationFrame;
+  }
+  updateWoodenFish(now){
+    const instrument=this.meditation?.userData.mokugyo;
+    if(!instrument)return;
+    const owner=this.meditationOccupancy?.[MEDITATION_FISH.id];
+    const actor=owner===this.local?.userData.id?this.local:this.remote.get(owner);
+    instrument.update(actor,actor?.userData.meditationFrame);
+    const position=this.local?.position;
+    this.woodenFishAudio??=new WoodenFishAudio();
+    this.woodenFishAudio.update(actor?.userData.meditation?.action,this.postureTime(now),position,this.onWoodenFishVolume?.()??1);
   }
 
   nearbyT1Door(){
@@ -2238,6 +2413,7 @@ export class World3D {
     });
     const floor=this.addBox(architecture,0,-slabThickness/2,centerZ,roomWidth,slabThickness,roomDepth,'#1c2430');
     floor.name='Gathering room finished floor';
+    floor.userData.walkSurface=true;
     floor.castShadow=false;
     const roof=this.addBox(architecture,0,height+slabThickness/2,centerZ,
       roomWidth+2*wallThickness,slabThickness,roomDepth+2*wallThickness,ceiling);
@@ -2439,7 +2615,7 @@ export class World3D {
       opal:new THREE.MeshStandardMaterial({color:0x000000,metalness:1,emissive:'#ffc968',emissiveIntensity:1.65,roughness:.34}),
       wash:t1WallHalo('#ffc864',3.08,1.92,.46),localLight:new THREE.PointLight('#ffcd72',1.1,4.4,2)
     }:null;
-    if(t1)this.t1DoorView={pivots:new Map(),states:initialT1DoorStates(),revision:-1,time:Date.now(),receivedAt:performance.now()};
+    if(t1)this.t1DoorView={pivots:new Map(),states:initialT1DoorStates(),revision:-1,offset:null};
     for(const side of [-1,1]){
       const door=t1?T1_DOORS.find(item=>item.side===side):null;
       if(door)this.addT1SideDoor(door,wall,roomStart,roomEnd);
@@ -2529,20 +2705,17 @@ export class World3D {
     this.addCinemaFloor(stageWidth, treads, this.mat('#1c2430', .8));
     this.addIndoorWallBaseLighting(treads,roomId,screenZ);
     const stepLed=new THREE.MeshStandardMaterial({color:'#ffffff',emissive:'#ffffff',emissiveIntensity:.65});
-    const centerGuide=new THREE.MeshStandardMaterial({color:0x000000,metalness:1,
-      emissive:t1?'#ff1737':'#32aaff',emissiveIntensity:.7});
-    const sideGuide=new THREE.MeshStandardMaterial({color:0x000000,metalness:1,
-      emissive:t1?'#ff1737':'#ffbf55',emissiveIntensity:.35});
     const edgeMarkers=Array.from({length:28},(_,i)=>-INDOOR_WALL_INNER_X+.5+i*(2*INDOOR_WALL_INNER_X-1)/27);
     const wingMarkers=t1?[-1,1].flatMap(side=>[.43,1.38].map(offset=>side*(INDOOR_WALL_INNER_X+offset))):[];
     const stepWash=t1?[...aisleCenters.betweenSections,...[-1,1].map(side=>side*(INDOOR_WALL_INNER_X+.90))]:aisleCenters.betweenSections;
     for(let row=1;row<10;row++){
       const z=seatPosition(`${String.fromCharCode(65+row)}1`,roomId).z,y=row*.32;
       this.addStairEdgeLights([...edgeMarkers,...wingMarkers],stepWash,stepLed,z-1.12,y,row);
-      this.addStairGuides(aisleCenters.betweenSections,centerGuide,.14,1.72,z,y);
-      this.addStairGuides(aisleCenters.sideWalls,sideGuide,.10,1.70,z,y);
     }
     const firstZ=seatPosition('A1',roomId).z,lastZ=seatPosition('J1',roomId).z;
+    const secondZ=seatPosition('B1',roomId).z;
+    this.addStairGuides(aisleCenters.betweenSections,treads.slice(1),t1?'#ff1737':'#32aaff',.14,secondZ-.86,lastZ+.86);
+    this.addStairGuides(aisleCenters.sideWalls,treads.slice(1),t1?'#ff1737':'#ffbf55',.10,secondZ-.85,lastZ+.85);
     const railMaterial=new THREE.MeshStandardMaterial({color:t1?'#dce0e4':'#91a3b8',roughness:.55,metalness:t1?.19:0});
     for(const x of [-INDOOR_WALL_INNER_X+.43,INDOOR_WALL_INNER_X-.43]){const start=new THREE.Vector3(x,1.0,firstZ-1),end=new THREE.Vector3(x,3.88,lastZ+1),delta=end.clone().sub(start),rail=new THREE.Mesh(new THREE.CylinderGeometry(.065,.065,delta.length(),10),railMaterial);rail.name='Indoor side aisle handrail';rail.position.copy(start).add(end).multiplyScalar(.5);rail.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());rail.castShadow=true;this.scene.add(rail);for(let row=0;row<10;row++){const z=seatPosition(`${String.fromCharCode(65+row)}1`,roomId).z,y=row*.32+.08;const post=this.addBox(this.scene,x,y+.5,z-.15,.075,.92,.075,'#73859b');post.material=railMaterial;}}
     const cushion=t1?this.mat('#bb203d',.94):'#193e5a';
@@ -2559,7 +2732,7 @@ export class World3D {
       this.oxygen=new OxygenView(this.scene,(avatar,pose)=>applyAvatarAction(avatar,pose,1,ACTION_LEG_RIG,{seated:avatar.userData.seated}));
     }
     this.cinemaEffects=new CinemaEffectsView(this,roomId,dockDoor,ticker);
-    this.attachCinemaSurface();this.setInitialRoomCamera(roomSpawnPosition(roomId),{yaw:-.45,pitch:.42,distance:28});}
+    this.attachCinemaSurface();this.setInitialRoomCamera(roomSpawnPosition(roomId),{yaw:-.45,pitch:.42,distance:28});if(t1)this.scheduleMeditationWarmup();}
   addStageLuminaires(floorX,upperX,upperY,upperZ,stageY,stageFront){
     const shell=new THREE.MeshStandardMaterial({color:0x182231,metalness:.55,roughness:.44});
     const diffuser=new THREE.MeshStandardMaterial({color:0xaecbe0,emissive:0x608ca8,emissiveIntensity:.32});
@@ -2602,12 +2775,50 @@ export class World3D {
       this.scene.add(light);
     }
   }
-  addStairGuides(centers,material,width,length,z,y){
-    material.userData.cinemaLightingGroup='stairGuides';
-    for(const x of centers){
-      const strip=this.addBox(this.scene,x,y+.016,z,width,.025,length,material);
-      strip.name='Longitudinal stair guidance';strip.castShadow=false;
+  addStairGuides(centers,treads,color,width,start,end){
+    const group=new THREE.Group();
+    group.name='Cinema longitudinal stair LEDs';group.userData.cinemaLightingGroup='stairGuides';
+    const led=new THREE.MeshStandardMaterial({color:0x000000,metalness:1,roughness:.56,
+      emissive:color,emissiveIntensity:.82});
+    const glow=this.makeLedWashMaterial(color);
+    const thickness=.025,clearance=.004;
+    const inside=[],outside=[],positions=[],uv=[],indices=[];
+    const wash=(a,b,c,d)=>{
+      const i=positions.length/3;
+      positions.push(...a,...b,...c,...d);uv.push(0,0,0,1,1,1,1,0);
+      indices.push(i,i+1,i+2,i,i+2,i+3);
+    };
+    for(const [i,tread] of treads.entries()){
+      const from=i===0?start:tread.start;
+      const next=treads[i+1];
+      const to=next?tread.end:end;
+      const base=tread.y+clearance;
+      // Offset the two faces at each tread corner to keep the extrusion joined through the riser.
+      inside.push(new THREE.Vector2(from-(i?clearance:0),base),new THREE.Vector2(to-(next?clearance:0),base));
+      outside.push(new THREE.Vector2(from-(i?clearance+thickness:0),base+thickness),
+        new THREE.Vector2(to-(next?clearance+thickness:0),base+thickness));
+      for(const side of [-1,1]){
+        const edge=side*width/2,outer=side*(width/2+.60),floor=tread.y+.006;
+        wash([edge,floor,from],[edge,floor,to],[outer,floor,to],[outer,floor,from]);
+        if(next){
+          const face=to-.006;
+          wash([edge,tread.y,face],[edge,next.y,face],[outer,next.y,face],[outer,tread.y,face]);
+        }
+      }
     }
+    const shape=new THREE.Shape([...inside,...outside.reverse()]);
+    const stripGeometry=new THREE.ExtrudeGeometry(shape,{depth:width,bevelEnabled:false});
+    stripGeometry.translate(0,0,-width/2);stripGeometry.rotateY(-Math.PI/2);
+    const washGeometry=new THREE.BufferGeometry();
+    washGeometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    washGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));washGeometry.setIndex(indices);
+    for(const x of centers){
+      const strip=new THREE.Mesh(stripGeometry,led),spill=new THREE.Mesh(washGeometry,glow);
+      strip.name='Longitudinal stair guidance';strip.position.x=x;
+      spill.name='Longitudinal stair local wash';spill.position.x=x;spill.userData.cinemaHalo=true;
+      group.add(strip,spill);
+    }
+    this.scene.add(group);
   }
   addOutdoorTruss(screenTop, screenWidth, screenZ, steel) {
     const truss = new THREE.Group();
@@ -2881,14 +3092,12 @@ export class World3D {
     this.addCinemaFloor(deckWidth, treads, new THREE.MeshStandardMaterial({map:woodTexture, roughness:.82}), true);
     const dummy = new THREE.Object3D();
     const aisleCenters = outdoorAisleCenters();
-    const stepLight = new THREE.MeshStandardMaterial({color:0x000000,metalness:1,emissive:'#ffbf55',emissiveIntensity:.35});
     const edgeLight=new THREE.MeshStandardMaterial({color:'#ffdca8',emissive:'#ffbf55',emissiveIntensity:.55});
     const edgeMarkers=[...aisleCenters.betweenSections,...aisleCenters.sideWalls];
     for (let row = 1; row < 10; row++) {
-      const {z, y} = seatPosition(String.fromCharCode(65 + row) + '1', 'outdoor');
-      this.addStairGuides(edgeMarkers,stepLight,.1,1.7,z,y);
       this.addStairEdgeLights(edgeMarkers,aisleCenters.betweenSections,edgeLight,treads[row].start+.04,treads[row].y,row);
     }
+    this.addStairGuides(edgeMarkers,treads.slice(1),'#ffbf55',.10,seatPosition('B1','outdoor').z-.85,seatPosition('J1','outdoor').z+.85);
     // The enlarged projection matches the full seating span and stays 16:9.
     const screenW=OUTDOOR_SEATING_ROW_WIDTH, screenH=screenW*9/16;
     const screenBottom=OUTDOOR_STAGE_TOP+OUTDOOR_SCREEN_TO_STAGE_CLEARANCE;
@@ -3041,7 +3250,7 @@ export class World3D {
       const thigh=new THREE.Mesh(trouserUpperLegGeometry(),mat('#17202d'));thigh.position.y=-THIGH_LENGTH/2;leg.add(thigh);
       const shortsLeg=new THREE.Mesh(trouserUpperLegGeometry(),shortsMat);shortsLeg.position.y=-THIGH_LENGTH/2;shortsLeg.scale.set(1.04,1,1.04);shortsLeg.visible=false;shortsLeg.castShadow=true;shortsLeg.receiveShadow=true;leg.add(shortsLeg);shorts.push(shortsLeg);
       const knee=new THREE.Group();knee.position.y=-THIGH_LENGTH;const shin=new THREE.Mesh(roundedBoxGeometry(.22,SHIN_LENGTH+.03,.24,.04,3),mat('#17202d'));shin.position.y=-SHIN_LENGTH/2-.005;knee.add(shin);
-      const shoe=new THREE.Mesh(roundedBoxGeometry(.29,.14,.39,.04,3),mat('#f5f0e7'));shoe.position.z=.07;
+      const shoe=new THREE.Mesh(casualFootwearGeometry(),mat('#f5f0e7'));shoe.position.z=.07;
       const formalShoe=new THREE.Group();
       const sole=new THREE.Mesh(formalShoeGeometry('sole'),formalSoleMaterial);sole.position.y=-.34;formalShoe.add(sole);
       const heel=new THREE.Mesh(roundedBoxGeometry(.17,.075,.13,.018,4),formalSoleMaterial);heel.position.set(0,-.3375,-.115);formalShoe.add(heel);
@@ -3182,7 +3391,14 @@ export class World3D {
     for(const eye of u.eyes)eye.material.color.set(v.eyeColor||'#392719');
     const lowerOutfit=v.femaleLowerOutfit==='shorts'?'shorts':'skirt',showSkirt=female&&!formalPants&&!muKit&&lowerOutfit==='skirt',showShorts=muKit||female&&!formalPants&&lowerOutfit==='shorts';u.skirtRig.visible=showSkirt;u.skirtMat.color.set(v.skirtColor||'#102b50');for(const stripe of u.skirtStripes){stripe.visible=showSkirt;stripe.material.color.set(v.stripeColor||'#f2eee6');}for(const shortsLeg of u.shorts)shortsLeg.visible=showShorts;const muShortsColor=outfitId==='mu_kit_home'?(v.muHomeShortsColor||'#d20b2f'):(v.muAwayShortsColor||'#0860bd');u.shortsMat.color.set(muKit?muShortsColor:(v.shortsColor||'#102b50'));drawShortsNumber(u,v.muShortsNumber||'',muKit);
     u.jacket.visible=formalJacket;u.jacketLapels.forEach(mesh=>mesh.visible=formalJacket);u.jacketCollar.visible=formalJacket;u.jacketButtons.forEach(mesh=>mesh.visible=formalJacket);u.jacketPocketFlaps.forEach(mesh=>mesh.visible=formalJacket);u.formalSleeves.forEach(mesh=>{mesh.visible=formalJacket;mesh.material.color.set(blazerColor);});u.formalSleeveButtons.forEach(mesh=>mesh.visible=formalJacket);u.tie.visible=formalTie;u.tieMaterial.color.set(v.tieColor||'#142750');
-    u.legClothes.forEach(mesh=>mesh.material.color.set(formalPants?blazerColor:muKit?'#f5f0e7':female?'#e6b38a':(v.pantsColor||'#17202d')));u.shoes.forEach(mesh=>{if(!u.icuFootwear)mesh.visible=!formalShoes;mesh.material.color.set(v.shoeColor||'#f5f0e7');});if(!u.icuFootwear)u.formalShoes.forEach(shoe=>shoe.visible=formalShoes);u.formalShoeMaterial.color.set(v.formalShoesColor||'#17191d');
+    const shoeGeometry=casualFootwearGeometry(v.footwearStyle);
+    u.legClothes.forEach(mesh=>mesh.material.color.set(formalPants?blazerColor:muKit?'#f5f0e7':female?'#e6b38a':(v.pantsColor||'#17202d')));
+    u.shoes.forEach(mesh=>{
+      if(!u.icuFootwear&&!u.meditationFeetActive)mesh.visible=!formalShoes;
+      mesh.geometry=shoeGeometry;mesh.material.color.set(v.shoeColor||'#f5f0e7');
+    });
+    if(!u.icuFootwear&&!u.meditationFeetActive)u.formalShoes.forEach(shoe=>shoe.visible=formalShoes);
+    u.formalShoeMaterial.color.set(v.formalShoesColor||'#17191d');
     const text=String(v.marking||'').trim().slice(0,16);u.marking.position.z=jersey||formalJacket?-.235:-.208;u.marking.visible=!muKit&&v.showMarking!==false&&!!text;u.markingCtx.clearRect(0,0,1024,256);if(text){const ctx=u.markingCtx,maxWidth=920;ctx.fillStyle=v.markingColor||'#ffffff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 160px Arial';const measured=ctx.measureText(text).width,fontSize=Math.max(48,Math.min(160,160*maxWidth/Math.max(1,measured)));ctx.font=`bold ${fontSize}px Arial`;ctx.fillText(text,512,128,maxWidth);}u.markingTexture.needsUpdate=true;
     u.outfitId=outfitId;
   }
@@ -3519,6 +3735,7 @@ export class World3D {
   }
 
   cameraPreset(name){
+    if(this.roomId===T1_CINEMA_ID&&isMeditationCinemaPreset(name)&&meditationAudioInside(this.local?.position,true))return;
     this.cancelTouchCamera();this.plazaTouchLook=null;
     const position=this.local?.position,inside=this.icu&&position&&inIcu(position.x,position.z);
     if(inside&&name==='screen'){this.focusIcuTv();return;}
@@ -3766,7 +3983,26 @@ export class World3D {
     this.renderer.domElement.classList.toggle('spotlight-targeting',!!callback);
   }
   setMode(mode,roomId,spawn){this.localBench=null;this.resetControls();this.plazaTouchLook=null;this.cameraPresetName='third';if(mode==='plaza')this.makePlaza();else if(mode==='gathering')this.makeGatheringRoom(spawn);else this.makeCinema(roomId);this.applySceneGraphicsQuality();}
-  pick(e){const rect=this.renderer.domElement.getBoundingClientRect(),mouse=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-((e.clientY-rect.top)/rect.height)*2+1),ray=new THREE.Raycaster();ray.setFromCamera(mouse,this.camera);if(this.spotlightPick){this.spotlightPick(this.cinemaEffects?.pick(ray.ray));return true;}for(const hit of ray.intersectObjects(this.scene.children,true)){let o=hit.object;while(o&&!o.userData.kind&&!o.userData.icuBoard&&!o.userData.icuSupply)o=o.parent;
+  scenePointerRay(e){
+    const rect=this.renderer.domElement.getBoundingClientRect();
+    const cursor=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2);
+    const ray=new THREE.Raycaster();ray.setFromCamera(cursor,this.camera);return ray;
+  }
+  tapScene(e){
+    const ray=this.scenePointerRay(e);
+    if(this.spotlightPick){this.pick(e,ray);return;}
+    const hit=ray.intersectObjects(this.scene.children,true).find(({object,face})=>{
+      const material=Array.isArray(object.material)?object.material[face?.materialIndex]:object.material;
+      if(!face||!material||!material.visible||!material.colorWrite||material.blending===THREE.AdditiveBlending||material.opacity<.18)return false;
+      for(let ancestor=object;ancestor;ancestor=ancestor.parent)if(!ancestor.visible)return false;
+      return true;
+    });
+    if(!hit)return;
+    if(this.pick(e,ray,[hit])){this.cancelTapNavigation();return;}
+    if(!hit.object.userData.walkSurface||hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y<.40)return;
+    this.walkToPosition(hit.point,null,{tap:true});
+  }
+  pick(e,ray=this.scenePointerRay(e),hits){if(this.spotlightPick){this.spotlightPick(this.cinemaEffects?.pick(ray.ray));return true;}for(const hit of hits??ray.intersectObjects(this.scene.children,true)){let o=hit.object;while(o&&!o.userData.kind&&!o.userData.icuBoard&&!o.userData.icuSupply)o=o.parent;
     if(o?.userData.icuSupply&&this.local&&inIcu(this.local.position.x,this.local.position.z)){
       this.onIcuSupply?.(o.userData.icuSupply);return true;
     }
@@ -3781,14 +4017,46 @@ export class World3D {
   walkToPosition(goal,onArrive,details={}){
     if(!goal||!this.local||this.localSeat||this.localBench)return false;
     const t1=this.roomId===T1_CINEMA_ID,half=t1?ICU_BOUNDS.maxX-.31:14.8;
-    const bounds=this.mode==='gathering'?GATHERING_BOUNDS:this.roomId==='outdoor'
+    const bounds=this.mode==='plaza'?{step:.52,minX:-PLAZA_INTERACTIVE_HALF+.31,maxX:PLAZA_INTERACTIVE_HALF-.31,
+      minZ:PLAZA_REAR_WALK_LIMIT,maxZ:PLAZA_FRONT_BOUNDARY-.31}:
+      this.mode==='gathering'?GATHERING_BOUNDS:this.roomId==='outdoor'
       ?{maxX:OUTDOOR_FLOOR_HALF_WIDTH,minX:OUTDOOR_WORLD_MIN_X,minZ:OUTDOOR_DECK_START,maxZ:OUTDOOR_DECK_END}
-      :{maxX:half,minX:t1?-T1_OUTER_WALL+.31:-half,minZ:t1?-22:-20,maxZ:INDOOR_REAR_WALL_Z-.31};
-    const points=findWalkPath(this.local.position,goal,(x,z)=>this.isBlocked(x,z,.31),bounds);
+      :{maxX:half,minX:t1?MEDITATION_ROOM.minX+.31:-half,minZ:t1?MEDITATION_ROOM.minZ+.31:-20,maxZ:INDOOR_REAR_WALL_Z-.31};
+    const u=this.local.userData,tap=details.tap;
+    if(tap&&(this.blocksStandingMovement()||this.seatAction||u.wheelchairId||u.seated||!oxygenCanMove(this.oxygen?.owned(u.id))||
+      u.action?.kind==='jumpControl'||isT1Action(u.action?.kind)))return false;
+    const blocked=(x,z)=>this.isBlocked(x,z,.31)||Boolean(tap&&t1&&!inMeditation(x,z)&&!inIcu(x,z)&&
+      (x < -indoorWallHalfWidth(this.roomId)-.5||x > indoorWallHalfWidth(this.roomId)+.5||z < -22));
+    const start=this.local.position;
+    const points=tap?planTapRoute(start,goal,blocked,bounds,t1?(a,b)=>t1StageRouteBlocked(a.x,a.z,b.x,b.z):null):
+      findWalkPath(start,goal,blocked,bounds);
     if(!points)return false;
+    let length=0,previous=start;
+    if(tap)for(const point of points){length+=Math.hypot(point.x-previous.x,point.z-previous.z);previous=point;}
     this.interruptAvatarAction(this.local);
-    this.turnAround=null;this.sTurnRequested=false;this.seatPath={...details,points,onArrive};
+    this.turnAround=null;this.sTurnRequested=false;this.seatPath={...details,points,onArrive,
+      run:length>=TAP_RUN_DISTANCE,stalled:0,
+      confirmed:tap?{x:start.x,y:start.y,z:start.z,rotation:u.rotation??this.local.rotation.y}:null};
     return true;
+  }
+  stepWalkPath(dt){
+    const path=this.seatPath,position=this.local.position;
+    while(path.points.length){
+      const point=path.points[0],dx=point.x-position.x,dz=point.z-position.z,distance=Math.hypot(dx,dz);
+      const final=path.points.length===1;
+      if(distance<(final?path.arrivalRadius??.13:.13)){path.points.shift();continue;}
+      const speed=path.tap?(path.run&&this.canTouchSprint()?RUN_SPEED:WALK_SPEED):4.3;
+      const step=Math.min(distance,(final?Math.min(speed,Math.sqrt(20*distance)):speed)*dt);
+      this.moveWithCollision(dx/distance*step,dz/distance*step,dt);
+      this.local.userData.rotation=Math.atan2(dx,dz);
+      if(path.tap){
+        const progress=distance-Math.hypot(point.x-position.x,point.z-position.z);
+        path.stalled=progress>Math.min(.015,step*.25)?0:path.stalled+dt;
+        if(path.stalled>.50)this.cancelTapNavigation();
+      }
+      return;
+    }
+    this.seatPath=null;path.onArrive?.();
   }
   placeLocalAtSeat(position) {
     // Keep the network root authoritative. Ease the visible rig (and eyes)
@@ -3842,12 +4110,18 @@ export class World3D {
 
   poseAvatar(avatar, dx, dz, dt, now=performance.now()) {
     const u = avatar.userData;
+    const meditation=u.meditationFrame;
+    const settled=meditation?.phase==='active'||meditation?.phase==='idle';
+    if(settled&&!u.local&&u.meditationLastPhase===meditation.phase&&
+      avatar.position.distanceToSquared(this.camera.position)>196&&now-(u.meditationLastPose??0)<125)return;
+    if(meditation){u.meditationLastPose=now;u.meditationLastPhase=meditation.phase;}
     u.body.quaternion.identity();
     u.oxygenPoseShift=null;
     if(u.oxygenHeadTilt){u.head.parent.rotation.x=0;u.oxygenHeadTilt=false;}
     if(u.actionPoseApplied){
       resetArmJoints(u);
       u.torsoAnchor.scale.z=1;
+      if(u.meditationScaled){u.torsoAnchor.scale.x=1;u.meditationScaled=false;}
       u.actionPoseApplied=false;
     }
     const distance = u.seated ? 0 : Math.hypot(dx, dz);
@@ -3947,11 +4221,17 @@ export class World3D {
       u.walkHeadApplied=true;
     }else u.renderedWalkHeadYaw=u.renderedWalkHeadPitch=0;
     this.updateAvatarAction(avatar,now);
-    this.posePosture(avatar,dx,dz,dt,now);
+    if(meditation){poseMeditation(avatar,meditation,ACTION_LEG_RIG,applyAvatarAction);u.meditationScaled=true;}
+    else this.posePosture(avatar,dx,dz,dt,now);
     if(u.icuPose)u.head.parent.rotation.z=0;
     u.icuPose=0;this.icu?.posePatient(avatar,now);this.icu?.poseCurtain(avatar,now);
     const door=this.doorActor(avatar,now);
     if(door)this.poseDoorActor(avatar,door);
+    if(u.meditationFootwear||u.meditationFeetActive){
+      const pair=u.local?this.localMeditationShoes:null;
+      const showPair=pair&&this.camera.position.distanceToSquared(pair.objects[0].position)<1296;
+      updateMeditationFootwear(avatar,u.meditationFootwear,this.postureTime(now),pair,showPair,ACTION_LEG_RIG,applyAvatarAction);
+    }
     this.poseEventEquipment(avatar,dt,now);
   }
 
@@ -3960,19 +4240,23 @@ export class World3D {
     this.updateEventChairs(now,dt);
     const startX = this.local?.position.x, startZ = this.local?.position.z;
     if(this.local&&postureTarget(this.local.userData.posture)==="prone"&&!postureBusy(this.local.userData.posture,this.postureTime(now))&&oxygenCanMove(this.oxygen?.owned(this.local.userData.id)))this.moveProne(dt);
-    if(this.local&&!this.blocksStandingMovement()&&!this.localSeat&&!this.localBench&&!this.seatAction&&oxygenCanMove(this.oxygen?.owned(this.local.userData.id))&&!this.local.userData.wheelchairId&&!isT1Action(this.local.userData.action?.kind)){const movement=this.getMovementInput();let forward=0;const wasd=movement?.cameraRelative;if(wasd){if(movement.facing!==undefined)this.firstPersonHeading=movement.facing;this.sTurnRequested=false;this.turnAround=null;this.seatPath=null;this.local.userData.rotation=movement.facing??movement.heading;forward=1;}else if(this.sTurnRequested){this.interruptAvatarAction(this.local);const from=this.local.userData.rotation??this.local.rotation.y;this.turnAround={from,to:from+Math.PI,elapsed:0,duration:.42};this.sTurnRequested=false;this.seatPath=null;}if(!wasd&&this.turnAround){const turn=this.turnAround;turn.elapsed+=dt;const t=Math.min(1,turn.elapsed/turn.duration),eased=t*t*(3-2*t),angle=turn.from+shortestAngleDelta(turn.from,turn.to)*eased;this.local.userData.rotation=angle;this.local.rotation.y=angle;if(t>=1){this.local.userData.rotation=turn.to;this.local.rotation.y=turn.to;this.turnAround=null;}}else if(movement){this.local.userData.rotation=movement.facing??movement.heading;forward=1;}if(forward){this.seatPath=null;this.interruptAvatarAction(this.local);}if(this.seatPath){const path=this.seatPath;while(path.points.length){const q=path.points[0],dx=q.x-this.local.position.x,dz=q.z-this.local.position.z,d=Math.hypot(dx,dz);if(d<(path.points.length===1?path.arrivalRadius??.13:.13)){path.points.shift();continue;}const step=Math.min(d,(path.points.length === 1 ? Math.min(4.3, Math.sqrt(20*d)) : 4.3)*dt);this.moveWithCollision(dx/d*step,dz/d*step);this.local.userData.rotation=Math.atan2(dx,dz);break;}if(!path.points.length){this.seatPath=null;path.onArrive?.();}}else if(!this.turnAround&&forward){const heading=this.local.userData.rotation??this.local.rotation.y,{x:dx,z:dz}=walkVector(movement.heading,forward);const speed=movement?.fast?9:6;this.moveWithCollision(dx*speed*dt,dz*speed*dt);const outdoor=this.roomId==='outdoor',xb=this.mode==='plaza'?PLAZA_INTERACTIVE_HALF:this.mode==='gathering'?GATHERING_BOUNDS.maxX:outdoor?OUTDOOR_FLOOR_HALF_WIDTH:this.roomId===T1_CINEMA_ID?ICU_BOUNDS.maxX-.31:15,xMin=this.mode==='plaza'?-PLAZA_INTERACTIVE_HALF:outdoor?OUTDOOR_WORLD_MIN_X:-xb,zb=this.mode==='plaza'?PLAZA_FRONT_BOUNDARY:this.mode==='gathering'?GATHERING_BOUNDS.maxZ:outdoor?OUTDOOR_DECK_END:36;this.local.position.x=THREE.MathUtils.clamp(this.local.position.x,xMin,xb);this.local.position.z=THREE.MathUtils.clamp(this.local.position.z,this.mode==='plaza'?PLAZA_REAR_WALK_LIMIT:this.mode==='gathering'?GATHERING_BOUNDS.minZ:outdoor?-14:-22,zb);if(this.mode!=='plaza')this.local.position.y=this.groundHeight(this.local.position.x,this.local.position.z);this.local.userData.rotation=heading;}if(this.mode!=='plaza'&&!this.localSeat)this.local.position.y=this.groundHeight(this.local.position.x,this.local.position.z);const jump=this.local.userData.action;
+    if(this.local&&!this.blocksStandingMovement()&&!this.localSeat&&!this.localBench&&!this.seatAction&&oxygenCanMove(this.oxygen?.owned(this.local.userData.id))&&!this.local.userData.wheelchairId&&!isT1Action(this.local.userData.action?.kind)){const movement=this.getMovementInput();let forward=0;const wasd=movement?.cameraRelative;if(wasd){if(movement.facing!==undefined)this.firstPersonHeading=movement.facing;this.sTurnRequested=false;this.turnAround=null;this.seatPath=null;this.local.userData.rotation=movement.facing??movement.heading;forward=1;}else if(this.sTurnRequested){this.interruptAvatarAction(this.local);const from=this.local.userData.rotation??this.local.rotation.y;this.turnAround={from,to:from+Math.PI,elapsed:0,duration:.42};this.sTurnRequested=false;this.seatPath=null;}if(!wasd&&this.turnAround){const turn=this.turnAround;turn.elapsed+=dt;const t=Math.min(1,turn.elapsed/turn.duration),eased=t*t*(3-2*t),angle=turn.from+shortestAngleDelta(turn.from,turn.to)*eased;this.local.userData.rotation=angle;this.local.rotation.y=angle;if(t>=1){this.local.userData.rotation=turn.to;this.local.rotation.y=turn.to;this.turnAround=null;}}else if(movement){this.local.userData.rotation=movement.facing??movement.heading;forward=1;}if(forward){this.seatPath=null;this.interruptAvatarAction(this.local);}if(this.seatPath){this.stepWalkPath(dt);}else if(!this.turnAround&&forward){const heading=this.local.userData.rotation??this.local.rotation.y,{x:dx,z:dz}=walkVector(movement.heading,forward);const speed=movement?.fast?RUN_SPEED:WALK_SPEED;this.moveWithCollision(dx*speed*dt,dz*speed*dt,dt);const outdoor=this.roomId==='outdoor',xb=this.mode==='plaza'?PLAZA_INTERACTIVE_HALF:this.mode==='gathering'?GATHERING_BOUNDS.maxX:outdoor?OUTDOOR_FLOOR_HALF_WIDTH:this.roomId===T1_CINEMA_ID?ICU_BOUNDS.maxX-.31:15,xMin=this.mode==='plaza'?-PLAZA_INTERACTIVE_HALF:outdoor?OUTDOOR_WORLD_MIN_X:this.roomId===T1_CINEMA_ID?MEDITATION_ROOM.minX+.31:-xb,zb=this.mode==='plaza'?PLAZA_FRONT_BOUNDARY:this.mode==='gathering'?GATHERING_BOUNDS.maxZ:outdoor?OUTDOOR_DECK_END:36;this.local.position.x=THREE.MathUtils.clamp(this.local.position.x,xMin,xb);this.local.position.z=THREE.MathUtils.clamp(this.local.position.z,this.mode==='plaza'?PLAZA_REAR_WALK_LIMIT:this.mode==='gathering'?GATHERING_BOUNDS.minZ:outdoor?-14:this.roomId===T1_CINEMA_ID?MEDITATION_ROOM.minZ+.31:-22,zb);if(this.mode!=='plaza')this.local.position.y=this.groundHeight(this.local.position.x,this.local.position.z);this.local.userData.rotation=heading;}if(this.mode!=='plaza'&&!this.localSeat)this.local.position.y=this.groundHeight(this.local.position.x,this.local.position.z);const jump=this.local.userData.action;
       if(jump?.kind==='jumpControl'){
         const pose=sampleAvatarAction(jump.kind,Math.max(0,(now-jump.start)/1000));
         this.local.position.y=(this.mode==='plaza'?0:this.groundHeight(this.local.position.x,this.local.position.z))+(pose?.air??0);
       }else if(this.mode==='plaza')this.local.position.y=0;
     }
-    for(const a of this.remote.values()){const u=a.userData, previousX=a.position.x, previousZ=a.position.z;const action=this.doorActor(a,now)||this.icu?.playerRoot(a,now);if(action)this.setInteractionRoot(a,action);else a.position.lerp(u.target,Math.min(1,dt*12));const d=Math.atan2(Math.sin(u.rotation-a.rotation.y),Math.cos(u.rotation-a.rotation.y));a.rotation.y+=d*Math.min(1,dt*10);this.poseAvatar(a, a.position.x - previousX, a.position.z - previousZ, dt, now);}
+    for(const a of this.remote.values()){const u=a.userData, previousX=a.position.x, previousZ=a.position.z;const action=this.doorActor(a,now)||this.icu?.playerRoot(a,now)||this.meditationActor(a,now);if(action)this.setInteractionRoot(a,action);else a.position.lerp(u.target,Math.min(1,dt*12));const d=Math.atan2(Math.sin(u.rotation-a.rotation.y),Math.cos(u.rotation-a.rotation.y));a.rotation.y+=d*Math.min(1,dt*10);this.poseAvatar(a, a.position.x - previousX, a.position.z - previousZ, dt, now);}
     if(this.local&&this.icu){
       const inside=inIcu(this.local.position.x,this.local.position.z);
       if(!inside&&this.icu.focus)this.restoreIcuFocus();
       this.icu.wasInside=inside;
     }
-    if(this.local){const action=this.doorActor(this.local,now)||this.icu?.playerRoot(this.local,now);if(action)this.setInteractionRoot(this.local,action);const u=this.local.userData;const angle=Math.atan2(Math.sin((u.rotation??this.local.rotation.y)-this.local.rotation.y),Math.cos((u.rotation??this.local.rotation.y)-this.local.rotation.y));this.local.rotation.y+=angle*Math.min(1,dt*12);this.poseAvatar(this.local, this.local.position.x - startX, this.local.position.z - startZ, dt, now);this.cameraDistance=THREE.MathUtils.damp(this.cameraDistance,Math.min(this.cameraDistanceTarget||this.cameraDistance,this.cameraDistanceLimit??this.cameraDistanceTarget),10,dt);this.cameraYaw=THREE.MathUtils.damp(this.cameraYaw??this.pointer.yaw,this.pointer.yaw,9,dt);this.cameraPitch=THREE.MathUtils.damp(this.cameraPitch??this.pointer.pitch,this.pointer.pitch,9,dt);const focus=this.cameraPresetTarget?this.cameraPresetTarget.clone():this.local.position.clone().add(new THREE.Vector3(0,this.cameraMode==='first'?1.62:1.05-.55*(u.floorPose||0)-.74*(u.pronePose||0),0)).add(this.cameraTargetBias),horizontal=this.cameraDistance*Math.cos(this.cameraPitch),offset=new THREE.Vector3(-Math.sin(this.cameraYaw)*horizontal,Math.sin(this.cameraPitch)*this.cameraDistance,Math.cos(this.cameraYaw)*horizontal),desired=focus.clone().add(offset),direction=offset.clone().normalize();if(now-this.cameraCheckAt>30&&this.cameraObstacles.length&&['third','front'].includes(this.cameraMode)){this.cameraCheckAt=now;let closest=this.cameraDistanceTarget||this.cameraDistance;const up=new THREE.Vector3(0,1,0),right=new THREE.Vector3().crossVectors(direction,up).normalize(),vertical=new THREE.Vector3().crossVectors(right,direction).normalize(),radius=.34;const offsets=[new THREE.Vector3(),right.clone().multiplyScalar(radius),right.clone().multiplyScalar(-radius),vertical.clone().multiplyScalar(radius),vertical.clone().multiplyScalar(-radius),right.clone().add(vertical).normalize().multiplyScalar(radius),right.clone().sub(vertical).normalize().multiplyScalar(radius),right.clone().negate().add(vertical).normalize().multiplyScalar(radius),right.clone().negate().sub(vertical).normalize().multiplyScalar(radius)];for(const offsetEnd of offsets){const end=focus.clone().addScaledVector(direction,this.cameraDistanceTarget||this.cameraDistance).add(offsetEnd),rayDirection=end.clone().sub(focus),rayLength=rayDirection.length();this.cameraRay.set(focus,rayDirection.normalize());this.cameraRay.far=rayLength;const h=this.cameraRay.intersectObjects(this.cameraObstacles.filter(o=>o.userData?.seatId!==this.localSeat&&o.userData?.unitId!==rowJUnitId(this.localSeat)&&(!o.userData.wheelchairId||o.userData.wheelchairId!==this.local?.userData.wheelchairId)),true)[0];if(h)closest=Math.min(closest,h.distance-.42);}const minDistance=this.mode==='gathering'?.22:.65;this.cameraDistanceLimit=Math.max(minDistance,closest);if(closest<this.cameraDistance)desired.copy(focus).addScaledVector(direction,Math.max(minDistance,closest));this.keepCameraPathClear(desired);}if(this.icu?.focus)this.keepCameraPathClear(desired);this.keepCameraInsideCinema(desired);if(this.cameraMode==='first'){const eye=this.local.userData.eyeAnchor?.getWorldPosition(new THREE.Vector3())??this.local.position.clone().add(new THREE.Vector3(0,this.localSeat||this.localBench?1.54:1.705,0)).add(new THREE.Vector3(0,0,.27).applyAxisAngle(new THREE.Vector3(0,1,0),this.local.rotation.y));if(this.mode==='gathering'){
+    if(this.local){const action=this.doorActor(this.local,now)||this.icu?.playerRoot(this.local,now)||this.meditationActor(this.local,now);this.onMeditationFrame?.(this.local.userData.meditationFrame);if(action)this.setInteractionRoot(this.local,action);const u=this.local.userData;const angle=Math.atan2(Math.sin((u.rotation??this.local.rotation.y)-this.local.rotation.y),Math.cos((u.rotation??this.local.rotation.y)-this.local.rotation.y));this.local.rotation.y+=angle*Math.min(1,dt*12);this.poseAvatar(this.local, this.local.position.x - startX, this.local.position.z - startZ, dt, now);this.cameraDistance=THREE.MathUtils.damp(this.cameraDistance,Math.min(this.cameraDistanceTarget||this.cameraDistance,this.cameraDistanceLimit??this.cameraDistanceTarget),10,dt);this.cameraYaw=THREE.MathUtils.damp(this.cameraYaw??this.pointer.yaw,this.pointer.yaw,9,dt);this.cameraPitch=THREE.MathUtils.damp(this.cameraPitch??this.pointer.pitch,this.pointer.pitch,9,dt);const focus=this.cameraPresetTarget?this.cameraPresetTarget.clone():this.local.position.clone().add(new THREE.Vector3(0,this.cameraMode==='first'?1.62:1.05-.55*(u.floorPose||0)-.74*(u.pronePose||0),0)).add(this.cameraTargetBias),horizontal=this.cameraDistance*Math.cos(this.cameraPitch),offset=new THREE.Vector3(-Math.sin(this.cameraYaw)*horizontal,Math.sin(this.cameraPitch)*this.cameraDistance,Math.cos(this.cameraYaw)*horizontal),desired=focus.clone().add(offset),direction=offset.clone().normalize();if(now-this.cameraCheckAt>30&&this.cameraObstacles.length&&['third','front'].includes(this.cameraMode)){this.cameraCheckAt=now;let closest=this.cameraDistanceTarget||this.cameraDistance;const up=new THREE.Vector3(0,1,0),right=new THREE.Vector3().crossVectors(direction,up).normalize(),vertical=new THREE.Vector3().crossVectors(right,direction).normalize(),radius=.34;const hallOcclusion=this.meditationCameraObstacles&&Math.max(focus.x,desired.x)<MEDITATION_ROOM.maxX-.6;
+      const obstacles=(hallOcclusion?this.meditationCameraObstacles:this.cameraObstacles).filter(o=>
+        o.userData?.seatId!==this.localSeat&&o.userData?.unitId!==rowJUnitId(this.localSeat)&&
+        (!o.userData.wheelchairId||o.userData.wheelchairId!==this.local?.userData.wheelchairId));
+      const offsets=[new THREE.Vector3(),right.clone().multiplyScalar(radius),right.clone().multiplyScalar(-radius),vertical.clone().multiplyScalar(radius),vertical.clone().multiplyScalar(-radius),right.clone().add(vertical).normalize().multiplyScalar(radius),right.clone().sub(vertical).normalize().multiplyScalar(radius),right.clone().negate().add(vertical).normalize().multiplyScalar(radius),right.clone().negate().sub(vertical).normalize().multiplyScalar(radius)];for(const offsetEnd of offsets){const end=focus.clone().addScaledVector(direction,this.cameraDistanceTarget||this.cameraDistance).add(offsetEnd),rayDirection=end.clone().sub(focus),rayLength=rayDirection.length();this.cameraRay.set(focus,rayDirection.normalize());this.cameraRay.far=rayLength;const h=this.cameraRay.intersectObjects(obstacles,true)[0];if(h)closest=Math.min(closest,h.distance-.42);}const minDistance=this.mode==='gathering'?.22:.65;this.cameraDistanceLimit=Math.max(minDistance,closest);if(closest<this.cameraDistance)desired.copy(focus).addScaledVector(direction,Math.max(minDistance,closest));this.keepCameraPathClear(desired);}if(this.icu?.focus)this.keepCameraPathClear(desired);this.keepCameraInsideCinema(desired);if(this.cameraMode==='first'){const eye=this.local.userData.eyeAnchor?.getWorldPosition(new THREE.Vector3())??this.local.position.clone().add(new THREE.Vector3(0,this.localSeat||this.localBench?1.54:1.705,0)).add(new THREE.Vector3(0,0,.27).applyAxisAngle(new THREE.Vector3(0,1,0),this.local.rotation.y));if(this.mode==='gathering'){
       const center=eye.clone();
       center.x=this.local.position.x;
       center.z=this.local.position.z;
@@ -3999,6 +4283,8 @@ export class World3D {
         lid.rotation.z=THREE.MathUtils.damp(lid.rotation.z,book.userData.open?Math.PI*.94:0,12,dt);
       }
     }
+    this.onMeditationAudioFrame?.(this.local?.position);
+    this.updateWoodenFish(now);
     this.updateSeatFootrests(now);this.oxygen?.update(this.local,this.remote,now);this.icu?.update(now,dt);this.cinemaEffects?.update(now,dt);this.camera.layers.disable(CINEMA_BEAM_LAYER);try{this.updateScreenOcclusion(now);}finally{this.camera.layers.enable(CINEMA_BEAM_LAYER);}this.renderer.render(this.scene,this.camera);if(this.cssActive)this.renderCssMedia();if(this.mode==='plaza'&&now-(this.lastTowerSync??-Infinity)>900){this.lastTowerSync=now;this.syncTowerFaces();}
   }
 }

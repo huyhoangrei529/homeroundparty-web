@@ -34,7 +34,7 @@ test('only the right door connects the cinema to the ICU and all ten treatment b
   assert.equal(t1DoorsBlock(doors,1000,45,z+3,.31),true);
   assert.ok(findWalkPath({x:19.7,z},{x:46.3,z},
     (x,z)=>t1DoorsBlock(doors,1000,x,z,.31)||icuEquipmentBlocked({},1000,x,z,.31),ICU_BOUNDS));
-  assert.equal(t1DoorsBlock(doors,1000,-16.3,z,.31),true);
+  assert.equal(t1DoorsBlock(doors,1000,-15.3,z,.31),true);
   assert.equal(ICU_BEDS.length,10);
   assert.equal(new Set(ICU_BEDS.map(b=>b.id)).size,10);
   for(const bed of ICU_BEDS){

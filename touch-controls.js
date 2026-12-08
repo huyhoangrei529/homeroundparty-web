@@ -1,5 +1,5 @@
 const textEntry='input:not([type]),input:is([type="text"],[type="search"],[type="url"],[type="email"],[type="tel"],[type="password"],[type="number"]),textarea,[contenteditable]:not([contenteditable="false"])';
-const gameplayKeys=new Set(['KeyW','KeyA','KeyS','KeyD','KeyE','KeyQ','Space','Escape',
+const gameplayKeys=new Set(['KeyW','KeyA','KeyS','KeyD','KeyE','KeyQ','KeyR','Space','Escape',
   'ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight']);
 
 const paths={
@@ -17,6 +17,16 @@ export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,
   const equipment=group(left,'touch-equipment'),context=group(left,'touch-context');
   const directions=group(left,'touch-directions'),zoom=group(right,'touch-zoom');
   const main=group(right,'touch-main');
+  const stick=group(root,'touch-stick');
+  stick.hidden=true;stick.setAttribute('aria-hidden','true');
+  world.onTouchStick=input=>{
+    stick.hidden=!input;
+    if(!input)return;
+    for(const [name,value] of Object.entries({left:input.left,top:input.top,size:input.radius*2,x:input.x,y:input.y})){
+      stick.style.setProperty('--stick-'+name,value+'px');
+    }
+    stick.toggleAttribute('data-fast',input.fast);
+  };
   context.setAttribute('role','group');context.setAttribute('aria-label','Tương tác');
   directions.setAttribute('role','group');directions.setAttribute('aria-label','Di chuyển');
   zoom.setAttribute('role','group');zoom.setAttribute('aria-label','Thu phóng camera');
@@ -35,7 +45,7 @@ export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,
     element.addEventListener('pointerdown',event=>{
       if(event.pointerType!=='touch'||!isPlaying()||element.disabled||element.hasAttribute('data-touch-press'))return;
       event.preventDefault();ignoreClickUntil=performance.now()+750;
-      if(world.touchCamera)world.touchCamera.shared=true;
+      world.sceneTouch.share();
       taps.set(event.pointerId,element);element.setAttribute('data-touch-press','');
       element.setPointerCapture(event.pointerId);
     });
@@ -83,6 +93,9 @@ export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,
     parent.append(element);return element;
   }
   const ctxQ=button(context,'exit','Q · Đứng dậy hoặc rời tương tác',{key:'Q'});
+  const pray=button(context,'prostration','Quỳ lạy Phật',{key:'Quỳ lạy Phật'});
+  pray.hidden=true;
+  pray.setAttribute('data-context-label','');
   const ctxE=button(context,'interact','E · Tương tác',{key:'E'});
   for(const [key,label] of [['W','Đi tới'],['A','Sang trái'],['D','Sang phải'],['S','Lùi lại']]){
     button(directions,'Key'+key,`${key} · ${label}`,{key,hold:true});
@@ -139,8 +152,13 @@ export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,
     if(active)queueRefresh();else root.hidden=true;
   }
 
-  function labelContext(element,fallback,state){
-    const label=`${element.textContent} · ${state?.label||fallback}`;
+  function labelContext(element,shortcut,fallback,state,hideInactive){
+    const plain=Boolean(state?.plain),caption=state?.label||fallback;
+    const label=plain?caption:`${shortcut} · ${caption}`;
+    const content=plain?caption:shortcut;
+    if(element.textContent!==content)element.textContent=content;
+    element.toggleAttribute('data-context-label',plain);
+    element.hidden=Boolean(hideInactive&&!state);
     if(element.title!==label){
       element.title=label;element.setAttribute('aria-label',label);
     }
@@ -179,7 +197,9 @@ export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,
     }
     if(root.hidden){root.hidden=false;fit();}
     const state=readState(contextAction,world.touchKeys);
-    labelContext(ctxE,'Tương tác',state.interact);labelContext(ctxQ,'Đứng dậy hoặc rời tương tác',state.exit);
+    labelContext(ctxE,'E','Tương tác',state.interact,state.hideInactive);
+    labelContext(ctxQ,'Q','Đứng dậy hoặc rời tương tác',state.exit,state.hideInactive);
+    pray.hidden=!state.prostration;
     control.disabled=!state.postures;
     jump.disabled=!state.jump;
     away.disabled=near.disabled=state.first;

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi">
   <head>
-    <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#071321"><title>HOMEGROUND PARTY ONLINE — The Night Plaza</title><link rel="stylesheet" href="/style.css?v=20261204-04"><script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#071321"><title>HOMEGROUND PARTY ONLINE — The Night Plaza</title><link rel="stylesheet" href="/style.css?v=20261207-07"><script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
   </head>
   <body>
     <div id="app">
@@ -11,23 +11,7 @@
           <button id="adminBtn" class="nav-btn hidden" type="button">Administrator</button>
           <button id="homeBtn" class="nav-btn"
             style="display: inline-flex; align-items: center; justify-content: center; gap: 5px; line-height: 1;">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              width="13"
-              height="13"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.7"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              style="display: block; flex-shrink: 0; vertical-align: middle;"
-              aria-hidden="true"
-            >
-              <path d="m3 10 9-7 9 7"/>
-              <path d="M5 9v12h14V9"/>
-              <path d="M9 21v-7h6v7"/>
-            </svg>
+            <svg class="toolbar-symbol" style="width: 13px; height: 13px; stroke-width: 1.7" aria-hidden="true"><use href="#icon-waiting-room"/></svg>
             <span style="display: inline-flex; align-items: center; line-height: 1; margin: 0; padding: 0;">Phòng chờ</span>
           </button>
           <button id="roomsBtn" class="nav-btn"
@@ -148,6 +132,7 @@
         </button>
         <button id="returnEventChair" class="seat-interaction-prompt hidden" type="button">Trả xe</button>
         <div class="context-extra-controls">
+        <button id="prostrationPrompt" class="seat-interaction-prompt hidden" type="button" aria-keyshortcuts="R">Quỳ lạy Phật <kbd>R</kbd></button>
         <div id="postureControls" class="posture-controls hidden" aria-label="Dừng động tác">
           <button id="postureExit" class="seat-interaction-prompt" type="button" aria-keyshortcuts="Q"><svg aria-hidden="true"><use href="#action-stand"/></svg><span>Đứng dậy</span><kbd>Q</kbd></button>
         </div>
@@ -164,6 +149,12 @@
         <div id="scene" aria-label="Không gian 3D Homeground Party">
         </div>
         <div id="touchControls" class="touch-controls" aria-label="Điều khiển cảm ứng" hidden></div>
+        <div id="meditationTimer" class="meditation-timer" role="status" aria-label="Đang ngồi thiền" hidden>
+          <svg viewBox="0 0 42 42" aria-hidden="true">
+            <circle cx="21" cy="21" r="16" class="meditation-timer-track"/>
+            <circle id="meditationArc" cx="21" cy="21" r="16" pathLength="1" stroke-dasharray="1 1" transform="rotate(-90 21 21)"/>
+          </svg>
+        </div>
         <div class="controls-hint">
           <kbd>WASD</kbd> di chuyển · Kéo để nhìn · <kbd>E</kbd> mở tương tác gần nhất
         </div>
@@ -181,19 +172,19 @@
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4M10 8l5 2.5L10 13V8Z"/></svg><span>N&#x1ED9;i dung tr&#xEA;n th&#xE1;p</span>
           </button>
           <button data-panel="contact">
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span>Li&#xEA;n h&#x1EC7;</span>
+            <svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-contact"/></svg><span>Li&#xEA;n h&#x1EC7;</span>
           </button>
-          <button data-panel="support" aria-haspopup="dialog" aria-controls="supportModal">
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 8.8c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.8 4.8 0 0 1 12 6.4a4.8 4.8 0 0 1 8.8 2.4Z"/></svg><span>&#x1EE6;ng h&#x1ED9;</span>
+          <button class="support-button" data-panel="support" aria-haspopup="dialog" aria-controls="supportModal">
+            <svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-support"/></svg><span>&#x1EE6;ng h&#x1ED9;</span>
           </button>
           <button data-panel="shop">
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8h14l1 12H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg><span>C&#x1EED;a h&#xE0;ng</span>
+            <svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-shop-bag"/></svg><span>C&#x1EED;a h&#xE0;ng</span>
           </button>
           <button data-panel="report">
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2.8 19a1.4 1.4 0 0 0 1.2 2.1h16a1.4 1.4 0 0 0 1.2-2.1L12 3Z"/><path d="M12 9v4m0 3h.01"/></svg><span>B&#xE1;o l&#x1ED7;i</span>
+            <svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-report-warning"/></svg><span>B&#xE1;o l&#x1ED7;i</span>
           </button>
           <button data-panel="policy">
-            <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8m-8 4h8"/></svg><span>Ch&#xED;nh s&#xE1;ch</span>
+            <svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-policy"/></svg><span>Ch&#xED;nh s&#xE1;ch</span>
           </button>
         </div>
         <div class="room-hud" id="roomHud">
@@ -205,7 +196,7 @@
       </main>
     </div>
     <div class="modal hidden" id="roomsModal" role="dialog" aria-modal="true" aria-labelledby="roomsTitle">
-      <div class="modal-card wide">
+      <div class="modal-card wide toolbar-panel">
         <button class="close" data-close>
           &#xD7;
         </button>
@@ -402,8 +393,11 @@
               <label id="muShortsColorOption" data-mu-option class="hidden">
                 Màu quần<input id="muShortsColor" type="color" value="#d20b2f">
               </label>
+              <label id="basicShoeStyleOption">
+                Kiểu giày dép<select id="footwearStyle"><option value="shoes">Giày thường</option><option value="sandals">Xăng đan</option><option value="slippers">Dép</option></select>
+              </label>
               <label id="basicShoeColorOption">
-                Màu giày<input id="shoeColor" type="color" value="#f5f0e7">
+                Màu giày dép<input id="shoeColor" type="color" value="#f5f0e7">
               </label>
               <label data-formal-color="formal_jacket" class="hidden">Màu đồ vest<input id="jacketColor" type="color" value="#c8102e">
               </label>
@@ -431,7 +425,7 @@
       </div>
     </div>
     <div class="modal hidden" id="shopModal">
-      <div class="modal-card wide">
+      <div class="modal-card wide toolbar-panel">
         <button class="close" id="shopCloseButton" aria-label="Đóng">
         </button>
         <div class="eyebrow">
@@ -543,7 +537,7 @@
       </div>
     </div>
     <div class="modal hidden" id="bugReportModal">
-      <form class="modal-card bug-report-card" id="bugReportForm" role="dialog" aria-modal="true" aria-labelledby="bugReportTitle">
+      <form class="modal-card bug-report-card toolbar-panel" id="bugReportForm" role="dialog" aria-modal="true" aria-labelledby="bugReportTitle">
         <header class="bug-report-header">
           <div class="eyebrow"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-report-bug"/></svg> Góp ý cho Homeground Party</div>
           <h2 id="bugReportTitle">Báo lỗi</h2>
@@ -616,8 +610,15 @@
     <div class="cinema-panel hidden" id="cinemaPanel">
       <div class="cinema-top">
         <button id="cinemaSubmitBtn" class="cinema-quick-btn hidden" type="button" aria-haspopup="dialog" aria-controls="mediaModal">
-          <svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-media-add"/></svg><span>Chọn nội dung</span><svg class="toolbar-symbol cinema-submit-arrow" aria-hidden="true"><use href="#icon-media-arrow"/></svg>
+          <svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-media-add"/></svg><span>Thêm nội dung</span><svg class="toolbar-symbol cinema-submit-arrow" aria-hidden="true"><use href="#icon-media-arrow"/></svg>
         </button>
+        <div id="queuePreview" class="queue-preview hidden">
+          <button id="queueNextPreview" type="button"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-queue-next"/></svg>
+            <span><small>Nội dung tiếp theo</small><strong id="queuePreviewTitle"></strong></span>
+            <span id="queuePreviewVotes"></span>
+          </button>
+          <button id="queuePreviewAdd" type="button" aria-label="Thêm nội dung" title="Thêm nội dung"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-media-add"/></svg></button>
+        </div>
         <div class="cinema-room-pill">
           <button id="cinemaRoomPicker" type="button" title="Đổi rạp" aria-haspopup="dialog" aria-controls="roomsModal">
             <i aria-hidden="true"></i><span id="cinemaTitle">Rạp 1</span>
@@ -672,6 +673,7 @@
         <b id="mediaTitle"></b><span id="mediaDescription"></span>
       </div>
       <div class="cinema-tools function-rail" id="functionRail" aria-label="Ch&#x1EE9;c n&#x103;ng">
+        <div class="function-rail-buttons">
         <button id="claimEventChair" class="function-tile hidden" type="button" title="Trang bị mới" aria-label="Trang bị mới">
           <svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-event-wheelchair"/></svg>
         </button>
@@ -682,22 +684,25 @@
           <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10a4 4 0 0 1-8 0"/><path d="M3.103 6.034h17.794"/><path d="M3.4 5.467a2 2 0 0 0-.4 1.2V20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6.667a2 2 0 0 0-.4-1.2l-2-2.667A2 2 0 0 0 17 2H7a2 2 0 0 0-1.6.8z"/></svg>
         </button>
         <button id="roomsFunction" class="function-tile" title="Danh s&#xE1;ch r&#x1EA1;p" aria-label="Danh s&#xE1;ch r&#x1EA1;p">
-          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12.296 3.464 3.02 3.956"/><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="m6.18 5.276 3.1 3.899"/></svg>
+          <svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-cinema-room"/></svg>
         </button>
+        <button id="homepageFunction" class="function-tile" type="button" title="Trang chủ" aria-label="Trang chủ"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-cinema-home"/></svg></button>
         <button id="lobbyFunction" class="function-tile" title="V&#x1EC1; s&#x1EA3;nh ch&#xED;nh" aria-label="V&#x1EC1; s&#x1EA3;nh ch&#xED;nh">
-          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M2 20h20"/><path d="M13 20V2.5a.5.5 0 0 0-.6-.5l-8 1.5A2 2 0 0 0 3 5.5V20"/><path d="M13 12h.01"/></svg>
+          <svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-plaza-entry"/></svg>
         </button>
-        <button id="seatsFunction" class="function-tile" title="S&#x1A1; &#x111;&#x1ED3; gh&#x1EBF;" aria-label="S&#x1A1; &#x111;&#x1ED3; gh&#x1EBF;">
+        <button id="seatsFunction" class="function-tile" title="Chọn ghế" aria-label="Chọn ghế">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 11V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v5"/><path d="M5 11h14a2 2 0 0 1 2 2v4H3v-4a2 2 0 0 1 2-2ZM5 17v3m14-3v3"/></svg>
-        </button>
-        <button id="queueFunction" class="function-tile" title="H&#xE0;ng ch&#x1EDD; ph&#xE1;t" aria-label="H&#xE0;ng ch&#x1EDD; ph&#xE1;t">
-          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12H4"/><path d="M12 6H4"/><path d="M16 18H4"/><path d="m15 10 5 3-5 3z"/></svg>
-        </button>
-        <button id="chatFunction" class="function-tile" title="Tr&#xF2; chuy&#x1EC7;n" aria-label="Tr&#xF2; chuy&#x1EC7;n">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8Z"/></svg>
         </button>
         <button id="cinemaActionBtn" class="function-tile" type="button" title="Hành động" aria-label="Hành động" aria-controls="actionMenu">
           <svg class="toolbar-symbol" aria-hidden="true"><use href="#action-dance"/></svg>
+        </button>
+        <button id="queueFunction" class="function-tile" title="H&#xE0;ng ch&#x1EDD; ph&#xE1;t" aria-label="H&#xE0;ng ch&#x1EDD; ph&#xE1;t">
+          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12H4"/><path d="M12 6H4"/><path d="M16 18H4"/><path d="m15 10 5 3-5 3z"/></svg>
+          <span id="queueBadge" class="queue-badge" hidden></span>
+        </button>
+        <button id="pollFunction" class="function-tile" type="button" title="Bình chọn" aria-label="Bình chọn"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-cinema-poll"/></svg></button>
+        <button id="chatFunction" class="function-tile" title="Tr&#xF2; chuy&#x1EC7;n" aria-label="Tr&#xF2; chuy&#x1EC7;n">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8Z"/></svg>
         </button>
         <button id="ownerFunction" class="function-tile" title="Ch&#x1EE7; ph&#xF2;ng" aria-label="Ch&#x1EE7; ph&#xF2;ng">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8 5 4 4-7 4 7 5-4-2 11H5L3 8Z"/><path d="M5 22h14"/></svg>
@@ -705,10 +710,16 @@
         <button id="optionsFunction" class="function-tile" title="T&#xF9;y ch&#x1ECD;n" aria-label="T&#xF9;y ch&#x1ECD;n">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
         </button>
+
+        <button id="guideFunction" class="function-tile" type="button" title="Hướng dẫn điều khiển" aria-label="Hướng dẫn điều khiển" aria-controls="cameraHelpPanel" aria-expanded="false">
+          <svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-guide-help"/></svg>
+        </button>
+
         <button id="icuFunction" class="function-tile hidden" type="button" title="ICU" aria-label="ICU" aria-controls="icuPanel" aria-expanded="false">
           <svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-icu-heart"/></svg>
         </button>
-        <div id="icuBoardPanel" class="rail-popover hidden" role="dialog" aria-labelledby="icuBoardTitle">
+        </div>
+        <div id="icuBoardPanel" class="rail-popover toolbar-panel hidden" role="dialog" aria-labelledby="icuBoardTitle">
           <header><strong id="icuBoardTitle">Thông tin giường</strong><button id="closeIcuBoard" aria-label="Đóng bảng" type="button">×</button></header>
           <dl>
             <dt>Tên</dt><dd id="icuBoardName"></dd>
@@ -716,7 +727,7 @@
             <dt>Tình trạng</dt><dd id="icuBoardCondition"></dd>
           </dl>
         </div>
-        <div id="icuPanel" class="rail-popover hidden" role="dialog" aria-label="Trạng thái ICU">
+        <div id="icuPanel" class="rail-popover toolbar-panel hidden" role="dialog" aria-label="Trạng thái ICU">
           <b>Trạng thái ICU</b>
           <p id="icuCurrent" role="status"></p>
           <button type="button" disabled data-icu-condition="normal"><svg aria-hidden="true"><use href="#icon-icu-heart"/></svg><span>Bình thường</span></button>
@@ -724,40 +735,7 @@
           <button type="button" disabled data-icu-condition="arrest"><svg aria-hidden="true"><use href="#icon-icu-bed"/></svg><span>Ngừng tim</span></button>
           <small>Mô phỏng trong rạp T1.</small>
         </div>
-        <div id="ownerPanel" class="rail-popover hidden" role="dialog" aria-label="B&#x1EA3;ng ch&#x1EE7; ph&#xF2;ng">
-          <b id="ownerStatus">Trạng thái chủ phòng</b>
-          <p id="playbackLimits" role="status"></p>
-          <div class="cinema-effect-buttons">
-            <button type="button" id="toggleCinemaLighting" disabled>
-              <svg aria-hidden="true"><use href="#icon-cinema-light"/></svg><span>Tắt đèn</span>
-            </button>
-            <button type="button" id="fireCinemaConfetti" disabled>
-              <svg aria-hidden="true"><use href="#icon-cinema-confetti"/></svg><span>Bắn pháo giấy</span>
-            </button>
-          </div>
-          <small id="cinemaLightingNote" class="cinema-effect-note" role="status" hidden></small>
-          <div class="owner-actions">
-            <button id="chooseVideo" title="Chọn nội dung">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/><path d="M7 3v2m10-2v2"/></svg><span>Ch&#x1ECD;n n&#x1ED9;i dung</span>
-            </button>
-            <button id="playVideo" title="Phát">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 12 7-12 7V5Z"/></svg><span>Ph&#xE1;t</span>
-            </button>
-            <button id="pauseVideo" title="Tạm dừng">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><span>T&#x1EA1;m d&#x1EEB;ng</span>
-            </button>
-            <button id="nextMedia" title="Phát tiếp">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 8 7-8 7V5Z"/><path d="m13 5 8 7-8 7V5Z"/><path d="M21 5v14"/></svg><span>Ph&#xE1;t ti&#x1EBF;p</span>
-            </button>
-            <button type="button" id="stopVideo">Dừng nội dung</button>
-            <button type="button" id="restartVideo">Phát từ đầu</button>
-            <button type="button" id="seekEarlier">Tua lùi 15 giây</button>
-            <button type="button" id="seekLater">Tua tới 15 giây</button>
-            <button type="button" id="liveBack">Lùi DVR 15 giây</button>
-            <button type="button" id="liveEdge">Về trực tiếp</button>
-          </div>
-        </div>
-        <div id="optionsPanel" class="rail-popover hidden" role="dialog" aria-label="T&#xF9;y ch&#x1ECD;n">
+        <div id="optionsPanel" class="rail-popover toolbar-panel hidden" role="dialog" aria-label="T&#xF9;y ch&#x1ECD;n">
           <button type="button" id="toggleCinemaSpotlights" disabled>
             <svg aria-hidden="true"><use href="#icon-cinema-spotlight"/></svg><span>Bật đèn hiệu</span>
           </button>
@@ -780,8 +758,49 @@
             </button>
         </div>
       </div>
+      <section id="cameraHelpPanel" class="queue-popover toolbar-panel control-guide hidden" role="dialog" aria-labelledby="cameraHelpTitle">
+        <div class="queue-content control-guide-content" tabindex="0">
+          <button id="cameraHelpClose" class="close panel-close-icon" type="button" aria-label="Đóng hướng dẫn">
+            <svg aria-hidden="true"><use href="#icon-panel-close"/></svg>
+          </button>
+          <div class="eyebrow">HOMEGROUND PARTY / CINEMA 3D</div>
+          <h2 id="cameraHelpTitle">Hướng dẫn điều khiển</h2>
+          <section aria-labelledby="guideLaptop">
+            <h3 id="guideLaptop">Laptop</h3>
+            <ul class="control-guide-list">
+              <li><span><kbd>A</kbd><kbd>W</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Di chuyển trong chế độ đi lại/trườn</span></li>
+              <li><span><svg aria-hidden="true"><use href="#icon-guide-mouse"/></svg></span><span>Kéo chuột: Xoay góc nhìn</span></li>
+              <li><span><kbd>Space</kbd><b aria-hidden="true">/</b><kbd>Shift</kbd></span><span>Nhảy/Chạy nhanh</span></li>
+              <li><span><kbd>E</kbd><b aria-hidden="true">/</b><button id="guideSeats" class="guide-seat-button" type="button" aria-label="Mở sơ đồ chọn ghế" title="Chọn ghế"><svg aria-hidden="true"><use href="#icon-context-seat"/></svg></button></span><span>Ngồi ghế gần nhất/mở cửa, gõ mõ, lấy oxi, tiếp tục hành động,…</span></li>
+              <li><span><kbd>Q</kbd><b aria-hidden="true">/</b><kbd>R</kbd></span><span>Đứng dậy/ngừng hành động</span></li>
+              <li><span><kbd>R</kbd></span><span>Phòng thiền: Lạy Phật</span></li>
+              <li><span><kbd>ESC</kbd></span><span>Hiển thị giao diện</span></li>
+            </ul>
+            <details id="postureHelp" class="control-guide-shortcuts hidden">
+              <summary>Phím kết hợp</summary>
+              <ul class="control-guide-list">
+                <li><span><kbd>Shift + E</kbd></span><span>Trườn</span></li>
+                <li><span><kbd>Shift + Q</kbd></span><span>Ôm ngực</span></li>
+                <li><span><kbd>Ctrl + E</kbd></span><span>Ngồi bệt</span></li>
+              </ul>
+              <p id="oxygenPostureHelp" class="hidden">Ở rạp T1, đến gần bình oxi và nhấn E. Dùng nút hiện trên màn hình để tạm dừng hoặc trả bình.</p>
+            </details>
+          </section>
+          <section aria-labelledby="guidePhone">
+            <h3 id="guidePhone">Điện thoại</h3>
+            <ul class="control-guide-list">
+              <li><span><svg aria-hidden="true"><use href="#icon-guide-pinch"/></svg></span><span>Chạm hai ngón tay: Phóng to/thu nhỏ</span></li>
+              <li><span><svg aria-hidden="true"><use href="#icon-guide-joystick"/></svg></span><span>Xoay nửa bên trái màn hình: Đi lại, kéo quá vòng tròn là chạy</span></li>
+              <li><span><svg aria-hidden="true"><use href="#icon-guide-look"/></svg></span><span>Xoay nửa bên phải màn hình: Xoay nhìn xung quanh</span></li>
+              <li><span><svg aria-hidden="true"><use href="#icon-guide-ground"/></svg></span><span>Chạm mặt đất, mặt sàn, mặt sân quảng trường: Tự đi tới đó, xa thì chạy</span></li>
+              <li><span><svg aria-hidden="true"><use href="#icon-guide-context"/></svg></span><span>Chạm các nút hiển thị: Ngồi ghế, đứng dậy, mở cửa,…</span></li>
+            </ul>
+          </section>
+        </div>
+      </section>
+
       <div id="floatingChatMessages" class="floating-chat-messages" aria-label="Tin nhắn trong rạp" aria-live="polite" aria-relevant="additions text"></div>
-      <button id="restoreFunctions" class="restore-functions hidden" type="button">
+      <button id="restoreFunctions" class="restore-functions hidden" type="button" aria-label="Hiện giao diện ESC">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="3"/></svg>
         <span>Hiện giao diện</span><kbd>Esc</kbd>
       </button>
@@ -935,53 +954,6 @@
             <svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg>
           </button>
         </div>
-        <div id="cameraHelpPanel" class="camera-help-panel hidden" role="dialog" aria-label="H&#x1B0;&#x1EDB;ng d&#x1EAB;n &#x111;i&#x1EC1;u khi&#x1EC3;n">
-          <div class="camera-help-title">
-            &#x110;i&#x1EC1;u khi&#x1EC3;n nh&#xE2;n v&#x1EAD;t
-            <button id="cameraHelpClose" type="button" aria-label="&#x110;&#xF3;ng h&#x1B0;&#x1EDB;ng d&#x1EAB;n">
-              &#xD7;
-            </button>
-          </div>
-          <div class="camera-help-scroll" tabindex="0">
-          <div class="camera-help-grid">
-            <span> <kbd>W</kbd> Ti&#x1EBF;n</span>
-            <span> <kbd>A</kbd> Sang tr&#xE1;i</span>
-            <span> <kbd>S</kbd> L&#xF9;i</span>
-            <span> <kbd>D</kbd> Sang ph&#x1EA3;i</span>
-            <span> <kbd>E</kbd> Ng&#x1ED3i / t&#x1B0;&#x1A1;ng t&#xE1;c</span>
-            <span> <kbd>Q</kbd> &#x110;&#x1EE9;ng d&#x1EAD;y</span>
-            <span> <kbd>Shift + W</kbd> Ch&#x1EA1;y nhanh</span>
-            <span> <kbd>Space</kbd> Nh&#x1EA3;y</span>
-          </div>
-          <div id="postureHelp" class="posture-help hidden">
-            <h3><svg aria-hidden="true"><use href="#action-prone"/></svg>Hành động nhân vật</h3>
-            <ul>
-              <li><kbd>Shift + E</kbd> — Lết: Nhân vật từ từ chuyển sang tư thế nằm sấp và di chuyển bằng các phím WASD.</li>
-              <li><kbd>Shift + Q</kbd> — Ôm ngực: Nhân vật ôm ngực, thở nhanh và có biểu cảm nhíu mày khi đứng, di chuyển hoặc ngồi.</li>
-              <li><kbd>Ctrl + E</kbd> — Ngồi bệt: Nhân vật ngồi trực tiếp xuống sàn, hai gối hơi co và hai tay đặt trên đầu gối.</li>
-              <li><kbd>Q</kbd> — Kết thúc hành động hoặc đứng dậy.</li>
-            </ul>
-            <h3><svg aria-hidden="true"><use href="#action-chest"/></svg>Kết hợp hành động</h3>
-            <ul>
-              <li>Có thể vừa ngồi bệt vừa ôm ngực.</li>
-              <li>Nhấn Ctrl + E rồi Shift + Q để ngồi bệt trước, sau đó ôm ngực.</li>
-              <li>Nhấn Shift + Q rồi Ctrl + E để ôm ngực trước, sau đó ngồi bệt.</li>
-              <li>Nhấn Q để kết thúc hành động và trở về tư thế đứng bình thường.</li>
-            </ul>
-            <section id="oxygenPostureHelp" class="hidden">
-              <h3><svg aria-hidden="true"><use href="#icon-oxygen-cylinder"/></svg>Sử dụng bình oxy tại rạp T1</h3>
-              <ul>
-                <li>Có thể đi bộ hoặc lết lên hai phần sân khấu mở rộng để lấy bình oxy.</li>
-                <li>Đến gần bình oxy và nhấn E để sử dụng.</li>
-                <li>Có thể hít oxy khi đứng, ngồi trên ghế, ngồi bệt hoặc nằm sấp.</li>
-                <li>Khi hít oxy trong tư thế nằm sấp, sau một khoảng thời gian nhân vật sẽ từ từ chống tay, đứng dậy và tiếp tục hít oxy.</li>
-                <li>Nhấn "Tạm dừng" để tạm dừng hít oxy.</li>
-                <li>Nhấn "Trả bình oxy" để nhân vật tự động đứng dậy nếu đang ngồi hoặc nằm, cầm bình và mang bình về vị trí ban đầu.</li>
-              </ul>
-            </section>
-          </div>
-          </div>
-        </div>
         <form id="inlineChatForm" class="inline-chat">
           <input id="inlineChatInput" maxlength="300" placeholder="Nhấn Enter để chat với cả rạp…">
           <button type="submit" aria-label="Gửi tin nhắn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg></button>
@@ -1002,7 +974,7 @@
           Ghế của bạn: <b id="seatStatus">Chưa chọn</b><span class="keyboard-seat-hint"> · E chọn ghế · Q đứng dậy</span>
         </div>
       </div>
-      <div class="chat-box hidden" id="chatBox">
+      <div class="chat-box toolbar-panel hidden" id="chatBox">
         <div class="chat-head">
           <div>
             <small id="chatRoomContext">RẠP 1 · TRONG PHÒNG</small><b id="chatTitle">Trò chuyện</b>
@@ -1098,7 +1070,7 @@
       </form>
     </div>
     <div class="modal hidden" id="mediaModal">
-      <form class="modal-card media-submit-card" id="mediaForm" role="dialog" aria-modal="true" aria-labelledby="mediaModalTitle">
+      <form class="modal-card media-submit-card toolbar-panel" id="mediaForm" role="dialog" aria-modal="true" aria-labelledby="mediaModalTitle">
         <button class="close panel-close-icon" type="button" data-close aria-label="Đóng"><svg aria-hidden="true"><use href="#icon-panel-close"/></svg></button>
         <div class="eyebrow">
           CHIA SẺ VỚI CẢ RẠP
@@ -1129,13 +1101,95 @@
         </div>
       </form>
     </div>
-    <section class="queue-popover hidden" id="queueModal" role="dialog" aria-labelledby="queueTitle">
+    <section class="queue-popover cinema-side-panel toolbar-panel hidden" id="ownerPanel" role="dialog" aria-labelledby="ownerTitle">
+      <div class="queue-content">
+        <button class="close panel-close-icon" type="button" data-close aria-label="Đóng"><svg aria-hidden="true"><use href="#icon-panel-close"/></svg></button>
+        <div class="eyebrow">HOMEGROUND PARTY / CINEMA 3D</div>
+        <h2 id="ownerTitle">Người trong phòng</h2>
+        <div class="cinema-host-card"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-host-crown"/></svg>
+          <div><small>Chủ phòng</small><strong id="ownerName"></strong><span id="ownerStatus"></span></div>
+        </div>
+        <h3>Hiệu ứng trong rạp</h3>
+          <div class="cinema-effect-buttons">
+            <button type="button" id="toggleCinemaLighting" disabled>
+              <svg aria-hidden="true"><use href="#icon-cinema-light"/></svg><span>Tắt đèn</span>
+            </button>
+            <button type="button" id="fireCinemaConfetti" disabled>
+              <svg aria-hidden="true"><use href="#icon-cinema-confetti"/></svg><span>Bắn pháo giấy</span>
+            </button>
+          </div>
+          <small id="cinemaLightingNote" class="cinema-effect-note" role="status" hidden></small>
+          <h3>Nội dung đang chiếu</h3>
+          <p id="ownerMedia" class="queue-note"></p>
+          <p id="playbackLimits" class="queue-note" role="status"></p>
+          <div class="owner-actions">
+            <button id="chooseVideo" title="Chọn nội dung">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3V9Z"/><path d="M7 3v2m10-2v2"/></svg><span>Ch&#x1ECD;n n&#x1ED9;i dung</span>
+            </button>
+            <button id="playVideo" title="Phát">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 5 12 7-12 7V5Z"/></svg><span>Ph&#xE1;t</span>
+            </button>
+            <button id="pauseVideo" title="Tạm dừng">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><span>T&#x1EA1;m d&#x1EEB;ng</span>
+            </button>
+            <button id="nextMedia" title="Phát tiếp">
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 8 7-8 7V5Z"/><path d="m13 5 8 7-8 7V5Z"/><path d="M21 5v14"/></svg><span>Ph&#xE1;t ti&#x1EBF;p</span>
+            </button>
+            <button type="button" id="stopVideo">Dừng nội dung</button>
+            <button type="button" id="restartVideo">Phát từ đầu</button>
+            <button type="button" id="seekEarlier">Tua lùi 15 giây</button>
+            <button type="button" id="seekLater">Tua tới 15 giây</button>
+            <button type="button" id="liveBack">Lùi DVR 15 giây</button>
+            <button type="button" id="liveEdge">Về trực tiếp</button>
+          </div>
+
+        <div id="ownerSeek" class="owner-seek" hidden>
+          <label>Đến thời điểm (giây)<input id="ownerSeekTime" type="number" min="0" step="1"></label>
+          <button id="ownerSeekApply" type="button">Đi tới</button>
+        </div>
+        <h3 id="suggestionTitle" hidden>Quyền đề xuất của thành viên</h3>
+        <div id="ownerSuggestions"></div>
+        <h3 class="owner-members-title">Người tham gia <span id="ownerMemberCount"></span></h3>
+        <ul id="ownerMembers" class="owner-members"></ul>
+      </div>
+      <footer id="ownerOnline"></footer>
+    </section>
+    <section class="queue-popover cinema-side-panel toolbar-panel hidden" id="pollPanel" role="dialog" aria-labelledby="pollTitle">
+      <div class="queue-content">
+        <button class="close panel-close-icon" type="button" data-close aria-label="Đóng"><svg aria-hidden="true"><use href="#icon-panel-close"/></svg></button>
+        <div class="eyebrow">HOMEGROUND PARTY / CINEMA 3D</div>
+        <h2 id="pollTitle">Bình chọn trong phòng</h2>
+        <div id="pollBody"></div>
+      </div>
+      <footer id="pollOnline"></footer>
+    </section>
+    <section id="homepagePanel" class="homepage-panel toolbar-panel hidden" role="dialog" aria-modal="true" aria-labelledby="homepageTitle">
+      <header class="homepage-bar">
+        <div class="homepage-brand"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-media-video"/></svg><strong>HOMEGROUND PARTY</strong></div>
+        <nav aria-label="Điểm đến và chức năng">
+          <button type="button" data-home-room="plaza"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-plaza-entry"/></svg>Quảng trường</button>
+          <button type="button" data-home-room="gathering"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-waiting-room"/></svg>Phòng chờ</button>
+          <button type="button" data-home-panel="shop"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-shop-bag"/></svg>Cửa hàng</button>
+          <button type="button" data-home-panel="contact"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-contact"/></svg>Liên hệ</button>
+          <button type="button" class="support-button" data-home-panel="support" aria-haspopup="dialog" aria-controls="supportModal"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-support"/></svg>Ủng hộ</button>
+          <button type="button" data-home-panel="report"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-report-warning"/></svg>Báo lỗi</button>
+        </nav>
+        <span id="homepageUser"></span>
+        <button class="panel-close-icon" type="button" data-close aria-label="Đóng Trang chủ"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-panel-close"/></svg></button>
+      </header>
+      <main class="homepage-main">
+        <div class="homepage-heading"><h2 id="homepageTitle">Chọn phòng chiếu</h2><button id="homepageRefresh" type="button"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-refresh"/></svg>Làm mới</button></div>
+        <div id="homepageCinemas" class="homepage-cinemas"></div>
+      </main>
+      <footer><span>HOMEGROUND PARTY ONLINE</span><button type="button" data-home-panel="policy"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-policy"/></svg>Bản quyền &amp; quy tắc cộng đồng</button><span id="homepageCount"></span></footer>
+    </section>
+    <section class="queue-popover toolbar-panel hidden" id="queueModal" role="dialog" aria-labelledby="queueTitle">
       <div class="queue-content">
         <button class="close panel-close-icon" type="button" data-close aria-label="Đóng"><svg aria-hidden="true"><use href="#icon-panel-close"/></svg></button>
         <div class="eyebrow" id="queueCount">HOMEGROUND PARTY ONLINE / 0 ĐỀ XUẤT</div>
         <h2 id="queueTitle">Tiếp theo trên màn ảnh</h2>
         <button id="queueAddBtn" class="primary" type="button" aria-controls="mediaModal"><svg aria-hidden="true"><use href="#icon-media-add"/></svg>Đề xuất video/livestreams</button>
-        <p class="queue-note">Rạp đang trống sẽ phát đề xuất đầu tiên. Các mục còn lại phát lần lượt khi nội dung hiện tại kết thúc.</p>
+        <p class="queue-note">Nội dung có tỷ lệ bình chọn cao nhất được ưu tiên phát sau khi nội dung hiện tại kết thúc.</p>
         <div class="queue-current hidden" id="queueCurrent"></div>
         <ol id="queueItems"></ol>
         <div id="queueEmpty" class="queue-empty">
@@ -1146,6 +1200,31 @@
       <footer id="queueOnline"></footer>
     </section>
     <svg width="0" height="0" class="action-icon-defs" aria-hidden="true" focusable="false">
+      <symbol id="icon-waiting-room" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-7h6v7"/></symbol>
+      <symbol id="icon-plaza-entry" viewBox="0 0 24 24"><path d="M13 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M2 20h20M13 20V2.5a.5.5 0 0 0-.6-.5l-8 1.5A2 2 0 0 0 3 5.5V20M13 12h.01"/></symbol>
+      <symbol id="icon-cinema-room" viewBox="0 0 24 24"><path d="m12.296 3.464 3.02 3.956M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3zM3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM6.18 5.276l3.1 3.899"/></symbol>
+      <symbol id="icon-contact" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
+      <symbol id="icon-support" viewBox="0 0 24 24"><path d="M20.8 8.8c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11A4.8 4.8 0 0 1 12 6.4a4.8 4.8 0 0 1 8.8 2.4Z"/></symbol>
+      <symbol id="icon-shop-bag" viewBox="0 0 24 24"><path d="M5 8h14l1 12H4L5 8ZM9 9V6a3 3 0 0 1 6 0v3"/></symbol>
+      <symbol id="icon-report-warning" viewBox="0 0 24 24"><path d="M12 3 2.8 19a1.4 1.4 0 0 0 1.2 2.1h16a1.4 1.4 0 0 0 1.2-2.1L12 3ZM12 9v4m0 3h.01"/></symbol>
+      <symbol id="icon-policy" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8ZM14 2v6h6M8 13h8m-8 4h8"/></symbol>
+      <symbol id="icon-refresh" viewBox="0 0 24 24"><path d="M20 4v5h-5M20 9A8 8 0 0 0 6 6M4 20v-5h5M4 15a8 8 0 0 0 14 3"/></symbol>
+
+      <symbol id="icon-guide-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 1 1 4.4 1.6c-1.1 1.1-2 1.3-2 3M12 17h.01"/></symbol>
+      <symbol id="icon-guide-mouse" viewBox="0 0 24 24"><rect x="8" y="5" width="8" height="14" rx="4"/><path d="M12 8v3M2 12h4m-3-2-2 2 2 2m15-2h4m-1-2 2 2-2 2"/></symbol>
+      <symbol id="icon-guide-pinch" viewBox="0 0 24 24"><rect x="5" y="8" width="4" height="12" rx="2" transform="rotate(-26 7 12)"/><rect x="15" y="8" width="4" height="12" rx="2" transform="rotate(26 17 12)"/><path d="M3 6l2.5-2.5L8 6M16 6l2.5-2.5L21 6"/></symbol>
+      <symbol id="icon-guide-joystick" viewBox="0 0 24 24"><circle cx="11" cy="12" r="8"/><path d="m10 13 7-6m-3 0h3v3m-5 3 3 4 3 1 2 2"/><circle cx="10" cy="13" r="2"/></symbol>
+      <symbol id="icon-guide-look" viewBox="0 0 24 24"><path d="M3 9h18M6 6 3 9l3 3m12-6 3 3-3 3M12 2v13m-2-11 2-2 2 2"/><path d="M9 20l-2-3a1.3 1.3 0 0 1 2-1l2 2v-6a1.5 1.5 0 0 1 3 0v4l3 1v4"/></symbol>
+      <symbol id="icon-guide-ground" viewBox="0 0 24 24"><path d="M3 20h18m-15-2-3-3 3-3m-3 3h6m5 4-2-5V8a1.5 1.5 0 0 1 3 0v4l4 2v5M9 7H7m3-3L9 2m8 2 1-2m0 5h2"/></symbol>
+      <symbol id="icon-guide-context" viewBox="0 0 24 24"><path d="M9 14H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-1"/><path d="m7 9 1.5 1.5L11 8m1 13-3-4a1.3 1.3 0 0 1 2-1.5l1 1v-5a1.5 1.5 0 0 1 3 0V15l3 1v5"/></symbol>
+
+      <symbol id="icon-cinema-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10h-6v-7H9v7H3Z"/></symbol>
+      <symbol id="icon-cinema-poll" viewBox="0 0 24 24"><path d="M4 4v16h16M8 16v-4m5 4V6m5 10v-7"/></symbol>
+      <symbol id="icon-queue-vote" viewBox="0 0 24 24"><path d="M7 19H4v-8h3m0 8h11l2-7a2 2 0 0 0-2-2h-4l1-5a2 2 0 0 0-3-2l-5 8z"/></symbol>
+      <symbol id="icon-queue-trash" viewBox="0 0 24 24"><path d="M4 7h16m-13 0 1 13h8l1-13M9 7V4h6v3m-5 3v6m4-6v6"/></symbol>
+      <symbol id="icon-queue-pin" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 3 4v2H7v-2l3-4Zm3 12v6"/></symbol>
+      <symbol id="icon-queue-next" viewBox="0 0 24 24"><path d="m6 5 11 7-11 7zM19 5v14"/></symbol>
+      <symbol id="icon-host-crown" viewBox="0 0 24 24"><path d="m3 6 5 4 4-6 4 6 5-4-2 12H5zm2 15h14"/></symbol>
       <symbol id="icon-panel-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
       <symbol id="icon-media-video" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="m10 8 5 2.5-5 2.5zM8 21h8"/></symbol>
       <symbol id="icon-media-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4m8.4-8.4a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14m14-14a10 10 0 0 1 0 14"/></symbol>
@@ -1207,7 +1286,7 @@
       <symbol id="action-chest" viewBox="0 0 24 24"><path d="M12 20 4.6 13A4.9 4.9 0 0 1 12 6.6a4.9 4.9 0 0 1 7.4 6.4ZM7 12h3l1.4-2.6 1.5 4 1.2-1.4H17"/></symbol>
       <symbol id="action-floor" viewBox="0 0 24 24"><circle cx="8.5" cy="5" r="2"/><path d="m8.5 8.5.8 5.7c.3 1.9 1.7 2.8 3.5 2.8H19l2 2H9a3 3 0 0 1-2.9-2.3L5 12m4-.5 3.3 2.5 3.7-.5M3 21h19"/></symbol>
     </svg>
-    <div class="action-menu hidden" id="actionMenu">
+    <div class="action-menu toolbar-panel hidden" id="actionMenu">
       <button data-action="jump">
         <svg aria-hidden="true"><use href="#action-jump"/></svg> Nhảy
       </button>
@@ -1236,7 +1315,7 @@
       <button type="button" class="hidden" data-action="t1Keria" data-t1-action><svg aria-hidden="true"><use href="#icon-t1-keria"/></svg> K — Keria</button>
       <button type="button" class="hidden" data-action="t1Oner" data-t1-action><svg aria-hidden="true"><use href="#icon-t1-oner"/></svg> O — Oner</button>
       <button type="button" class="hidden" data-action="t1Zeus" data-t1-action><svg aria-hidden="true"><use href="#icon-t1-zeus"/></svg> Z — Zeus</button>
-      <button type="button" class="hidden" data-action="prone" data-posture-action aria-keyshortcuts="Shift+E" aria-pressed="false"><svg aria-hidden="true"><use href="#action-prone"/></svg>Lết</button>
+      <button type="button" class="hidden" data-action="prone" data-posture-action aria-keyshortcuts="Shift+E" aria-pressed="false"><svg aria-hidden="true"><use href="#action-prone"/></svg>Trườn</button>
       <button type="button" class="hidden" data-action="chest" data-posture-action aria-keyshortcuts="Shift+Q" aria-pressed="false"><svg aria-hidden="true"><use href="#action-chest"/></svg>Ôm ngực</button>
       <button type="button" class="hidden" data-action="floor" data-posture-action aria-keyshortcuts="Control+E" aria-pressed="false"><svg aria-hidden="true"><use href="#action-floor"/></svg>Ngồi bệt</button>
     </div>
@@ -1283,6 +1362,6 @@
     </dialog>
     <div id="toast" role="status">
     </div>
-    <script src="/socket.io/socket.io.js"></script><script type="module" src="/js/app.js?v=20261204-05"></script>
+    <script src="/socket.io/socket.io.js"></script><script type="module" src="/js/app.js?v=20261207-07"></script>
   </body>
 </html>

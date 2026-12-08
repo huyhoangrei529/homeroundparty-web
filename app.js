@@ -1,19 +1,31 @@
 import {attachDash} from './dash-player.js';
 import {loadVimeoPlayer} from './vimeo-player.js';
-import {World3D} from './scene3d.js?v=20261204-03';
-import {mountMobileControls} from './touch-controls.js?v=20261204-05';
+import {World3D} from './scene3d.js?v=20261207-07';
+import {meditationAudioInside,nearestMeditationCushion,meditationBlocked,meditationOccupantBlocked,
+  MEDITATION_ENTRY,MEDITATION_STEP_X,isMeditationCinemaPreset,meditationFootwearReady,meditationWheelchairBlocked} from './meditation-layout.js?v=20261207-04';
+import {MeditationMusic} from './meditation-music.js?v=20261207-04';
+import {canRetrieveMeditationShoes} from './meditation-footwear.js?v=20261207-04';
+import {meditationPhase,findProstrationCushion} from './meditation-session.js?v=20261207-04';
+import {mountMobileControls} from './touch-controls.js?v=20261207-07';
 import {inIcu,ICU_CONDITIONS} from './t1-icu-layout.js';
 import {CHEST_FADE,POSTURE_ACTIONS,postureTarget,postureBusy} from './character-postures.js';
 import {oxygenBreathing,oxygenCanSit,oxygenNear} from './oxygen.js?v=4';
 import {isValidVideoId,shouldTransmitMovement,liveChatForMedia,normalizeSeatId,rowJSeatIds,SEAT_MAP_COLUMNS,CINEMA_ROOM_IDS} from './shared.js?v=20261204-03';
 import {detectMediaSource,playbackCapabilities} from './media-sources.js?v=20261127-02';
-import {drawPlaybackCurrent,drawPlaybackQueue,playbackError} from './playback-ui.js?v=20261203-04';
-import {createModerationUi} from './moderation-ui.js?v=20261203-04';
+import {drawPlaybackCurrent,playbackError} from './playback-ui.js?v=20261207-06';
+import {ui,icon,control,thumbnail,mediaLabel,queueVoteLabel,createCinemaQueue,createCinemaPoll} from './cinema-panels.js?v=20261207-06';
+import {createModerationUi} from './moderation-ui.js?v=20261207-06';
 import {T1_CINEMA_ID,isT1Action,t1CinemaSettings,t1ActionEnabled} from './t1-cinema.js';
-import {EVENT_TIME_ZONE} from './event-items.js?v=20261128-01';
+import {EVENT_TIME_ZONE,CHAIR_COLLISION_RADIUS} from './event-items.js?v=20261128-01';
 import {applyHlsVideoQuality} from './video-quality.js';
 import {effectRank,BURSTS} from './cinema-effects.js?v=1';
 const $=id=>document.getElementById(id), socket=io({autoConnect:false});
+const meditationMusic=new MeditationMusic();
+let meditationAudioActive=false;
+const meditationDisabledPanels=['ownerPanel','seatMap','queueModal','mediaModal','pollPanel'];
+let personalActivity={},activityClock=0;
+const meditationWheelchairMessage='Không thể sử dụng xe lăn trong phòng thiền.';
+let meditationChairNotice=-Infinity;
 let shopCatalog=[],shopOwned=[],shopCoins=0,shopWalletRevision=-1,shopCategory='all',pendingOutfit=null,wardrobeOnly=false,wardrobeSelection='';
 let plazaOwnerAccess=false;
 let chatMode='cinema',pendingChatImage='',volumeLevel=Number(localStorage.getItem('epartyVolume')??70),volumeMuted=localStorage.getItem('epartyMuted')==='true',world, currentRoom='plaza', roomState=null, playerId=null, rooms=[], moveTimer=0, lastSentMovement=null, profileReady=false, mediaTab='video',mediaIntent='play',savedAvatar={gender:'male',skin:'#e6b38a',outfit:'#f2eee6',shirtColor:'#f2eee6',pantsColor:'#17202d',skirtColor:'#102b50',shortsColor:'#102b50',stripeColor:'#f2eee6',shoeColor:'#f5f0e7',hairColor:'#17263a',eyeColor:'#392719',faceShape:'round',hairstyle:'short',femaleHairStyle:'long',eyeStyle:'round',outfitStyle:'casual',accessory:'none',marking:'',markingColor:'#ffffff',showMarking:true,outfitId:'default',equippedItems:[],jacketColor:'#c8102e',femaleLowerOutfit:'skirt',tieColor:'#142750',formalShoesColor:'#17191d',muHomeColor:null,muAwayColor:null,muHomeShortsColor:null,muAwayShortsColor:null,muJerseyNumber:'',muShortsNumber:''},videoState={videoId:'',playing:false,time:0,updatedAt:Date.now(),media:null,playbackRate:1},ytPlayer=null,activeVideoId='',mediaLoadToken=0,meshVideo=null,hlsPlayer=null,webrtcPeer=null,webrtcSessionUrl='',webrtcRetryTimer=0,towerVideoState=null;
@@ -97,7 +109,7 @@ function updateRoomToolbars(){
   graphicsButton.classList.toggle('hidden',usesDock);
   setGraphicsMenu(false);
   updatePlazaAudioControls();
-  if(usesDock)setCameraHelp(false);
+  if(usesDock)hideFunctionalPanel('cameraHelpPanel');
   refreshCameraButtons();
 }
 graphicsButton.onclick=()=>setGraphicsMenu(graphicsMenu.classList.contains('hidden'));
@@ -109,7 +121,7 @@ graphicsMenu.querySelectorAll('[data-graphics]').forEach(option=>option.onclick=
   graphicsButton.focus();
 });
 addEventListener('resize',()=>{if(!graphicsMenu.classList.contains('hidden'))setGraphicsMenu(true);});
-const modalIds=['loginModal','rulesModal','roomsModal','adminModal','chatReportModal','profileModal','shopModal','supportModal','mediaModal','queueModal','bugReportModal','contactCinemaModal','shareCinemaModal'];
+const modalIds=['loginModal','rulesModal','roomsModal','adminModal','chatReportModal','profileModal','shopModal','supportModal','mediaModal','queueModal','pollPanel','homepagePanel','bugReportModal','contactCinemaModal','shareCinemaModal'];
 const panelTriggers={
   loginModal:['googleSignIn'],rulesModal:['[data-panel="policy"]'],roomsModal:['roomsBtn','roomsFunction','cinemaRoomPicker','ticketBtn'],
   adminModal:['adminBtn'],profileModal:['profileBtn'],shopModal:['shopFunction','[data-panel="shop"]','wardrobeFunction'],
@@ -117,8 +129,9 @@ const panelTriggers={
   queueModal:['queueFunction','queueBtn'],bugReportModal:['reportFunction','[data-panel="report"]'],
   contactCinemaModal:['contactCinemaBtn','[data-panel="contact"]'],shareCinemaModal:['shareCinemaBtn'],
   seatMap:['seatsFunction','seatsBtn'],ownerPanel:['ownerFunction'],optionsPanel:['optionsFunction'],
+  pollPanel:['pollFunction'],homepagePanel:['homepageFunction'],
   chatBox:['gatheringChatBtn'],icuPanel:['icuFunction'],icuBoardPanel:[],
-  actionMenu:['actionsBtn','emoteToggle','cinemaActionBtn','gatheringActionBtn'],cameraHelpPanel:['cameraHelpBtn','helpBtn'],
+  actionMenu:['actionsBtn','emoteToggle','cinemaActionBtn','gatheringActionBtn'],cameraHelpPanel:['guideFunction','cameraHelpBtn','helpBtn'],
   [graphicsMenu.id]:[graphicsButton.id],plazaAudioSourceMenu:['plazaSourceButton'],plazaVolumeMenu:['plazaVolumeButton']
 };
 const functionalPanels=new Set([...modalIds,...Object.keys(panelTriggers)]);
@@ -127,6 +140,7 @@ function triggersFor(id){
   return (panelTriggers[id]||[]).map(trigger=>trigger.startsWith('[')?document.querySelector(trigger):$(trigger)).filter(Boolean);
 }
 function setFunctionalPanel(id,open=true){
+  if(open&&cinemaPanelRestricted()&&meditationDisabledPanels.includes(id))return;
   if(open&&activeFunctionalPanel&&activeFunctionalPanel!==id&&
       !(id==='chatReportModal'&&activeFunctionalPanel==='chatBox'))hideFunctionalPanel(activeFunctionalPanel,id);
   $(id).classList.toggle('hidden',!open);
@@ -134,10 +148,21 @@ function setFunctionalPanel(id,open=true){
     trigger.setAttribute('aria-controls',id);
     trigger.setAttribute('aria-expanded',String(open));
   }
+  if(id==='homepagePanel'){
+    $('app').inert=open;
+    if(open&&world){
+      world.keys=Object.create(null);
+      world.setTouchKeys(null);
+    }
+  }
+  if(open&&id==='cameraHelpPanel'&&world){
+    world.clearKeyboardInput();world.cancelTapNavigation();world.cancelTouchCamera();
+  }
   if(open)activeFunctionalPanel=id;
   else if(activeFunctionalPanel===id)activeFunctionalPanel='';
 }
 function hideFunctionalPanel(id,next=''){
+  if(id==='pollPanel')drawRoomPoll.reset();
   if(id==='chatBox'||id==='chatReportModal'&&(currentRoom==='gathering'||inLocalIcu())){
     setFunctionalPanel('chatReportModal',false);
     setFunctionalPanel('chatBox',false);
@@ -167,7 +192,7 @@ function closePanelOutside(event){
       ($('chatBox').contains(event.target)||bottomBar.querySelector('.inline-chat').contains(event.target)||
         $('gatheringChatBtn').contains(event.target)))return;
   if(content.contains(event.target)||triggersFor(activeFunctionalPanel).some(trigger=>trigger.contains(event.target)))return;
-  if(event.pointerType==='touch')event.dismissedGameplayPanel=true;
+  event.dismissedGameplayPanel=true;
   hideFunctionalPanel(activeFunctionalPanel);
 }
 document.addEventListener('pointerdown',closePanelOutside,true);
@@ -509,6 +534,8 @@ function join(roomId,authorized=false,loginAfterEntry='',closedT1=false){
   socket.emit('player:join',{roomId},res=>{
     if(request!==joinSequence)return;joinPendingRoom='';if(!res?.ok){if(res?.error==='AUTH_REQUIRED'){refreshCinemaSession(roomId);return;}if(res?.error==='CINEMA_CLOSED'){closedCinemaEntry();return;}if(closedT1&&roomId==='gathering'&&res?.error==='ROOM_FULL'){join('plaza',false,'',true);return;}toast(res?.error==='ROOM_FULL'?'Phòng đã đầy':res?.error==='TICKET_REQUIRED'?'Vé đã hết hạn, hãy chọn rạp lại':'Không thể vào phòng');return;}
     ownChatIds=new Set(res.ownChatIds||[]);
+    personalActivity=res.personalActivity||{};
+    if(res.room.serverTime)activityClock=res.room.serverTime-performance.now();
     if(sessionStorage.getItem(PENDING_CINEMA)===roomId)sessionStorage.removeItem(PENDING_CINEMA);
     if(roomId!==currentRoom&&(roomId==='gathering'||currentRoom==='gathering')){
       $('inlineChatInput').value=$('chatInput').value='';pendingChatImage='';
@@ -528,7 +555,7 @@ function join(roomId,authorized=false,loginAfterEntry='',closedT1=false){
     }
     authResult = null;
   });
-}function applySnapshot(s,syncVideo=false){roomState=s;syncEventEquipment(s.eventEquipment);syncCinemaEffects(s.effects);syncOxygen(s.oxygen);world.icu?.sync(s.icu);world.syncT1Doors(s.sideDoors);refreshIcuUi();world.syncEmoteClock(s.serverTime);syncTowerControls();if(currentRoom==='plaza'&&s.towerVideo)applyTowerVideo(s.towerVideo);$('roomCount').textContent=`${s.count} / ${s.capacity} người`;syncCinemaRoomInfo(s);$('heroOnline').textContent=s.count;for(const p of s.players){if(p.id===playerId){if(p.avatar)world.setAvatarAppearance(world.local,p.avatar);syncPlayerSeat(p);if(p.emote?.emote)world.playEmote(p.id,p.emote);continue;}if(!world.remote.has(p.id))world.addRemote(p);world.setRemotePosition(p);if(p.avatar)world.setAvatarAppearance(world.remote.get(p.id),p.avatar);}for(const id of [...world.remote.keys()])if(!s.players.some(p=>p.id===id))world.removeRemote(id);world.setSeatOccupancy(s.seats,s.benches,s.footrests);if(!$('seatMap').classList.contains('hidden'))renderSeats();updateChatModes();renderChat(chatMode==='live'?currentLiveChat(s):(s.chat||[]));if(syncVideo)applyVideo(!CINEMA_ROOM_IDS.includes(currentRoom)?{videoId:'',playing:false,time:0,updatedAt:Date.now(),media:null}:(s.video||{videoId:'',playing:false,time:0,updatedAt:Date.now(),media:null}));renderQueue();refreshPlaybackControls();}
+}function applySnapshot(s,syncVideo=false){roomState=s;world.meditationOccupancy=s.meditation??null;syncEventEquipment(s.eventEquipment);syncCinemaEffects(s.effects);syncOxygen(s.oxygen);world.icu?.sync(s.icu);world.syncT1Doors(s.sideDoors);refreshIcuUi();world.syncEmoteClock(s.serverTime);syncTowerControls();if(currentRoom==='plaza'&&s.towerVideo)applyTowerVideo(s.towerVideo);$('roomCount').textContent=`${s.count} / ${s.capacity} người`;syncCinemaRoomInfo(s);$('heroOnline').textContent=s.count;for(const p of s.players){if(p.id===playerId){if(p.avatar)world.setAvatarAppearance(world.local,p.avatar);syncPlayerSeat(p);if(p.emote?.emote)world.playEmote(p.id,p.emote);continue;}if(!world.remote.has(p.id))world.addRemote(p);world.setRemotePosition(p);if(p.avatar)world.setAvatarAppearance(world.remote.get(p.id),p.avatar);}for(const id of [...world.remote.keys()])if(!s.players.some(p=>p.id===id))world.removeRemote(id);world.setSeatOccupancy(s.seats,s.benches,s.footrests);if(!$('seatMap').classList.contains('hidden'))renderSeats();updateChatModes();renderChat(chatMode==='live'?currentLiveChat(s):(s.chat||[]));if(syncVideo)applyVideo(!CINEMA_ROOM_IDS.includes(currentRoom)?{videoId:'',playing:false,time:0,updatedAt:Date.now(),media:null}:(s.video||{videoId:'',playing:false,time:0,updatedAt:Date.now(),media:null}));renderQueue();refreshPlaybackControls();}
 function syncCinemaRoomInfo(room){
   if(!room||!CINEMA_ROOM_IDS.includes(room.id))return;
   const role=canAdminPlayback()?'admin':room.hostId===playerId?'host':'guest';
@@ -633,6 +660,7 @@ socket.on('rooms:list',list=>{
   const listed=listedCinemas();
   world?.setCinemaAvailability(listed);
   renderRooms(listed);
+  if(!$('homepagePanel').classList.contains('hidden'))renderHomepage();
   $('heroCinemaCount').textContent=listed.length;
   $('onlineCount').textContent=`● ${list.reduce((n,r)=>n+r.count,0)} online`;
 });
@@ -647,10 +675,30 @@ socket.on('room:closed',({id,destination})=>{
 socket.on('t1:settings',settings=>{t1Settings=t1CinemaSettings(settings);refreshT1Actions();});
 socket.on('presence:count',s=>{$('onlineCount').textContent=`● ${s.count} online`;$('heroOnline').textContent=s.count;});
 socket.on('room:state',s=>{if(s.id===currentRoom)applySnapshot(s,false);});
+socket.on('cinema:activity',({id,activity,serverTime,pollStarted})=>{
+  if(id!==currentRoom||!roomState||activity.revision<(roomState.activity?.revision??0))return;
+  activityClock=serverTime-performance.now();
+  const changed=JSON.stringify(roomState.activity?.suggestions)!==JSON.stringify(activity.suggestions);
+  roomState.activity=activity;
+  renderQueue();
+  if(changed&&activeFunctionalPanel==='mediaModal'&&mediaIntent!=='tower'){
+    if($('queueAddBtn').disabled)hideFunctionalPanel('mediaModal');
+    else setMediaTab(mediaTab);
+  }
+  prepareQueuedYoutube();
+  if(pollStarted&&!cinemaPanelRestricted())toast('Có bình chọn mới');
+});
+socket.on('cinema:personal',state=>{
+  if(state.id!==currentRoom||state.revision<(personalActivity.revision??0))return;
+  personalActivity=state;renderQueue();
+});
 socket.on('t1:doors',state=>{
   if(currentRoom!==T1_CINEMA_ID)return;
   world.syncT1Doors(state);
   refreshContextPrompt();
+});
+socket.on('t1:meditation',occupancy=>{
+  if(roomState?.id===T1_CINEMA_ID){roomState.meditation=occupancy;world.meditationOccupancy=occupancy;}
 });
 socket.on('icu:state',state=>{
   if(currentRoom!==T1_CINEMA_ID)return;
@@ -679,6 +727,7 @@ socket.on('player:posture',p=>{
   world.syncEmoteClock(p.serverTime);
   if(p.id===playerId){
     world.syncPosture(world.local,p);
+    if(currentRoom===T1_CINEMA_ID)lastSentMovement=null;
     refreshPostureControls();
   }else world.setRemotePosition(p);
 });
@@ -736,7 +785,7 @@ socket.on('cinema:effects-permissions',grants=>{
 });
 world=new World3D($('scene'),seatId=>selectCinemaSeat(seatId),()=>openModal('roomsModal'));world.onRules=openRules;world.onJump=()=>socket.emit('player:emote',{emote:'jump'},res=>{if(!res?.ok)toast(actionError(res));world.focusControls();});world.setTowerApiLoader(ensureYoutubeApi);world.setGraphicsQuality(localStorage.getItem('epartyGraphicsQuality'));syncVideoQuality();world.setCinemaAvailability(listedCinemas());$('cinemaPanel').append($('cinemaQuickActions'));loadProfile();
 document.body.append($('chatBox'));
-$('cinemaPanel').append($('queueModal'));
+$('cinemaPanel').append($('queueModal'),$('ownerPanel'),$('pollPanel'));
 world.onEventChair=id=>sendEquipment({action:'sit',id});
 function ownedChair(source,id){
   if(eventLayout?.roomId!==currentRoom)return null;
@@ -757,10 +806,13 @@ function updateChairClaimButton(){
   const active=eventLayout?.roomId===currentRoom&&eventLayout.enabled;
   button.classList.toggle('hidden',!active);
   const remaining=active?eventLayout.remaining:0,assigned=ownedChair('public');
-  button.disabled=equipmentPending||!remaining||!!assigned;
+  button.disabled=meditationAudioActive||equipmentPending||!remaining||!!assigned;
   button.title=assigned?'Trang bị mới · Bạn đã có xe':`Trang bị mới · Còn ${remaining}/3 xe lăn`;
 }
 async function sendEquipment(data){
+  if(meditationAudioActive&&(data.action==='claim'||data.action==='sit'||data.item==='t1_wheelchair')){
+    toast(meditationWheelchairMessage);return false;
+  }
   if(equipmentPending||joinPendingRoom||policyGate.open||!socket.connected)return false;
   if(!authenticated){showLogin('','Đăng nhập Google để dùng trang bị sự kiện.');return false;}
   equipmentPending=true;
@@ -770,7 +822,8 @@ async function sendEquipment(data){
     const result=await new Promise(resolve=>socket.timeout(4500).emit('event:equipment',data,
       (error,response)=>resolve(error?null:response)));
     if(!result?.ok){
-      if(currentRoom===room)toast(equipmentErrors[result?.error]||'Không thực hiện được thao tác trang bị.');
+      if(currentRoom===room)toast(result?.error==='MEDITATION_WHEELCHAIR'?meditationWheelchairMessage:
+        equipmentErrors[result?.error]||'Không thực hiện được thao tác trang bị.');
       return false;
     }
     if(currentRoom===room){
@@ -787,10 +840,18 @@ async function sendEquipment(data){
 $('claimEventChair').onclick=()=>sendEquipment({action:'claim'});
 socket.on('cinema:source-error',state=>{if(state.id===currentRoom)toast('Không phát được '+state.title+'. Đã chuyển hàng chờ.');});
 setInterval(()=>{
-  if(!socket.connected||!world.local||world.seatAction||world.icu?.patient(playerId)||world.doorActor(world.local))return;
+  if(!socket.connected||!world.local||world.seatAction||world.local.userData.meditation||
+    world.icu?.patient(playerId)||world.doorActor(world.local)||
+    world.local.userData.meditationFootwear&&!world.local.userData.meditationFootwear.bare)return;
   if(world.local.userData.wheelchairId){
     if(!joinPendingRoom){
       const movement=world.getMovementInput();
+      const position=world.local.position,heading=movement?.heading;
+      if(currentRoom===T1_CINEMA_ID&&Number.isFinite(heading)&&Math.sin(heading)<-.3&&
+        meditationWheelchairBlocked(position.x+Math.sin(heading)*.53,position.z+Math.cos(heading)*.53,CHAIR_COLLISION_RADIUS)&&
+        performance.now()-meditationChairNotice>2700){
+        meditationChairNotice=performance.now();toast(meditationWheelchairMessage);
+      }
       socket.volatile.emit('event:drive',{heading:movement?.heading??null,fast:movement?.fast??false});
     }
     return;
@@ -800,13 +861,18 @@ setInterval(()=>{
   const p=world.getLocalPosition();
   if(p&&shouldTransmitMovement(p,lastSentMovement,Date.now())){
     const sent=lastSentMovement={...p,at:Date.now()};
-    if(postureTarget(steps)==='prone'||currentRoom===T1_CINEMA_ID){
+    const tapPath=world.seatPath?.tap?world.seatPath:null;
+    if(tapPath||postureTarget(steps)==='prone'||currentRoom===T1_CINEMA_ID){
       const room=currentRoom;
       socket.emit('player:move',p,result=>{
         const local=world.local;
-        if(lastSentMovement!==sent||!local||room!==currentRoom||
-          result?.error!=='BLOCKED'||!Number.isFinite(result.x))return;
-        world.placeLocalAtSeat(result);
+        if(room!==currentRoom||!local)return;
+        if(result?.ok&&tapPath){tapPath.confirmed={...p,x:result.x,y:result.y,z:result.z};return;}
+        if(lastSentMovement!==sent||result?.error!=='BLOCKED')return;
+        const correction=Number.isFinite(result.x)?result:tapPath?.confirmed;
+        if(!correction)return;
+        if(tapPath&&world.seatPath===tapPath)world.cancelTapNavigation();
+        world.placeLocalAtSeat(correction);
         local.userData.crawlThrottle=0;
         lastSentMovement=null;
       });
@@ -821,7 +887,7 @@ setInterval(()=>{
   reportPlaybackMetadata();
   syncCinemaTransport();
 },4000);
-function selectCinemaSeat(seatId){if(world.blocksStandingMovement())return toast('Hãy đứng lên trước khi chọn ghế.');const oxygen=ownedOxygen();if(oxygen?.phase==='standingBreathing'&&!oxygen.pending&&!oxygenPending){oxygenSeatRequest={seat:seatId,id:oxygen.id,owner:playerId};sendOxygen('pause');return;}if(!oxygenCanSit(oxygen))return toast('Hãy chờ nhân vật hoàn thành thao tác với bình oxy.');if(isT1Action(world.local?.userData.action?.kind))return toast('Hãy chờ nhân vật thực hiện xong động tác.');if(world.local?.userData.wheelchairId)return toast(equipmentErrors.STAND_FIRST);seatId=normalizeSeatId(seatId);if(!seatId)return;if(world.seatAction)return toast('Nhấn Q để hủy động tác và đổi ghế.');const owner=roomState?.seats?.[seatId];if(owner&&owner!==playerId){toast('Ghế này đã có người');return;}const start=()=>{if(!world.walkToSeat(seatId,()=>{const syncAndReserve=(attempt=0)=>{const position=world.getLocalPosition();if(!position){toast('Không xác định được vị trí nhân vật');return;}socket.emit('player:move',position,res=>{if(res?.ok){reserveSeat(seatId);return;}if(res?.error==='RATE_LIMIT'&&attempt<4){setTimeout(()=>syncAndReserve(attempt+1),280);return;}toast(res?.error==='BLOCKED'?'Không thể đến vị trí ghế':'Không thể đồng bộ vị trí ghế');});};setTimeout(()=>syncAndReserve(),280);})){toast('Không thể bắt đầu đường đi tới ghế');return;}};if(world.localSeat)socket.emit('seat:leave',res=>{if(!res?.ok){toast('Không thể rời ghế hiện tại');return;}world.setLocalSeat(null);start();});else start();world.focusControls();}
+function selectCinemaSeat(seatId){if(meditationAudioActive)return;if(world.blocksStandingMovement())return toast('Hãy đứng lên trước khi chọn ghế.');const oxygen=ownedOxygen();if(oxygen?.phase==='standingBreathing'&&!oxygen.pending&&!oxygenPending){oxygenSeatRequest={seat:seatId,id:oxygen.id,owner:playerId};sendOxygen('pause');return;}if(!oxygenCanSit(oxygen))return toast('Hãy chờ nhân vật hoàn thành thao tác với bình oxy.');if(isT1Action(world.local?.userData.action?.kind))return toast('Hãy chờ nhân vật thực hiện xong động tác.');if(world.local?.userData.wheelchairId)return toast(equipmentErrors.STAND_FIRST);seatId=normalizeSeatId(seatId);if(!seatId)return;if(world.seatAction)return toast('Nhấn Q để hủy động tác và đổi ghế.');const owner=roomState?.seats?.[seatId];if(owner&&owner!==playerId){toast('Ghế này đã có người');return;}const start=()=>{if(!world.walkToSeat(seatId,()=>{const syncAndReserve=(attempt=0)=>{const position=world.getLocalPosition();if(!position){toast('Không xác định được vị trí nhân vật');return;}socket.emit('player:move',position,res=>{if(res?.ok){reserveSeat(seatId);return;}if(res?.error==='RATE_LIMIT'&&attempt<4){setTimeout(()=>syncAndReserve(attempt+1),280);return;}toast(res?.error==='BLOCKED'?'Không thể đến vị trí ghế':'Không thể đồng bộ vị trí ghế');});};setTimeout(()=>syncAndReserve(),280);})){toast('Không thể bắt đầu đường đi tới ghế');return;}};if(world.localSeat)socket.emit('seat:leave',res=>{if(!res?.ok){toast('Không thể rời ghế hiện tại');return;}world.setLocalSeat(null);start();});else start();world.focusControls();}
 function reserveSeat(seatId){
   const room=currentRoom;
   socket.emit('seat:reserve',{seatId},res=>{
@@ -851,6 +917,7 @@ $('towerMediaBtn').onclick=openTowerPanel;$('roomsBtn').onclick=()=>openModal('r
   if($('muJerseyNumber'))$('muJerseyNumber').value=String(avatar.muJerseyNumber||avatar.muShortsNumber||'').replace(/\D/g,'').slice(0,3);
   if($('muShortsColor'))$('muShortsColor').value=avatar.outfitId==='mu_kit_away'?(avatar.muAwayShortsColor||'#0860bd'):(avatar.muHomeShortsColor||'#d20b2f');
   if($('showMarking'))$('showMarking').checked=avatar.showMarking!==false;
+  $('footwearStyle').value=avatar.footwearStyle||'shoes';
   if($('femaleHairStyle'))$('femaleHairStyle').value=avatar.femaleHairStyle||'long';
   if($('femaleLowerOutfit'))$('femaleLowerOutfit').value=avatar.femaleLowerOutfit==='shorts'?'shorts':'skirt';
   const gender=document.querySelector('input[name="avatarGender"][value="'+(avatar.gender==='female'?'female':'male')+'"]');if(gender)gender.checked=true;
@@ -867,7 +934,7 @@ function readAvatar(){
   syncLowerColorControl();
   const gender=document.querySelector('input[name="avatarGender"]:checked')?.value||'male',lower=$('femaleLowerOutfit')?.value==='shorts'?'shorts':'skirt',outfitId=pendingOutfit?.id??savedAvatar.outfitId,muShortsColor=$('muShortsColor')?.value;
   const muNumber=String($('muJerseyNumber')?.value||'').replace(/\D/g,'').slice(0,3);
-  return {...savedAvatar,gender,femaleHairStyle:$('femaleHairStyle')?.value||'long',femaleLowerOutfit:lower,outfitId,outfitStyle:pendingOutfit?.style??savedAvatar.outfitStyle,equippedItems:pendingOutfit?.pieces??savedAvatar.equippedItems??[],skin:$('skinColor').value,hairColor:$('hairColor').value,shirtColor:$('shirtColor').value,outfit:$('shirtColor').value,pantsColor:gender==='female'?$('pantsColorStored').value:$('pantsColor').value,skirtColor:$('skirtColor').value,shortsColor:$('shortsColor').value,stripeColor:$('stripeColor').value,shoeColor:$('shoeColor').value,marking:$('backMarking').value,markingColor:$('markingColor').value,showMarking:$('showMarking').checked,jacketColor:$('jacketColor').value,tieColor:$('tieColor').value,formalShoesColor:$('formalShoesColor').value,muHomeShortsColor:outfitId==='mu_kit_home'&&muShortsColor?muShortsColor:((pendingOutfit?.muHomeShortsColor??savedAvatar.muHomeShortsColor)||'#d20b2f'),muAwayShortsColor:outfitId==='mu_kit_away'&&muShortsColor?muShortsColor:((pendingOutfit?.muAwayShortsColor??savedAvatar.muAwayShortsColor)||'#0860bd'),muJerseyNumber:muNumber,muShortsNumber:muNumber};
+  return {...savedAvatar,gender,femaleHairStyle:$('femaleHairStyle')?.value||'long',femaleLowerOutfit:lower,outfitId,outfitStyle:pendingOutfit?.style??savedAvatar.outfitStyle,equippedItems:pendingOutfit?.pieces??savedAvatar.equippedItems??[],skin:$('skinColor').value,hairColor:$('hairColor').value,shirtColor:$('shirtColor').value,outfit:$('shirtColor').value,pantsColor:gender==='female'?$('pantsColorStored').value:$('pantsColor').value,skirtColor:$('skirtColor').value,shortsColor:$('shortsColor').value,stripeColor:$('stripeColor').value,shoeColor:$('shoeColor').value,footwearStyle:$('footwearStyle').value,marking:$('backMarking').value,markingColor:$('markingColor').value,showMarking:$('showMarking').checked,jacketColor:$('jacketColor').value,tieColor:$('tieColor').value,formalShoesColor:$('formalShoesColor').value,muHomeShortsColor:outfitId==='mu_kit_home'&&muShortsColor?muShortsColor:((pendingOutfit?.muHomeShortsColor??savedAvatar.muHomeShortsColor)||'#d20b2f'),muAwayShortsColor:outfitId==='mu_kit_away'&&muShortsColor?muShortsColor:((pendingOutfit?.muAwayShortsColor??savedAvatar.muAwayShortsColor)||'#0860bd'),muJerseyNumber:muNumber,muShortsNumber:muNumber};
 }
 function syncGenderOptions(){
   const avatar=readAvatar(),female=avatar.gender==='female',equipped=new Set(avatar.equippedItems||[]),inSuit=equipped.has('formal_jacket')&&shopOwned.includes('formal_jacket'),muKit=['mu_kit_home','mu_kit_away'].includes(avatar.outfitId)&&equipped.has(avatar.outfitId)&&shopOwned.includes(avatar.outfitId),t1Jersey=avatar.outfitId.startsWith('t1_jersey_')&&equipped.has(avatar.outfitId)&&shopOwned.includes(avatar.outfitId),formalShoes=equipped.has('formal_shoes')&&shopOwned.includes('formal_shoes'),shirtReplaced=inSuit||muKit||t1Jersey,lowerReplaced=shirtReplaced,isSkirt=avatar.femaleLowerOutfit==='skirt';
@@ -878,10 +945,12 @@ function syncGenderOptions(){
   $('shirtColorOption')?.classList.toggle('hidden',shirtReplaced);
   $('pantsColorOption')?.classList.toggle('hidden',lowerReplaced);
   $('basicShoeColorOption')?.classList.toggle('hidden',formalShoes);
+  $('basicShoeStyleOption')?.classList.toggle('hidden',formalShoes);
   $('femaleLowerOutfit')?.closest('label')?.classList.toggle('hidden',!female||lowerReplaced);
   $('stripeColorOption')?.classList.toggle('hidden',!female||lowerReplaced||!isSkirt);
 }
 function applyDraft(){syncGenderOptions();world?.updateAvatarPreview(readAvatar());if(world?.preview)world.setAvatarName(world.preview.model,$('profileName').value.trim()||'Khách');}
+$('footwearStyle').addEventListener('change',applyDraft);
 function showProfileEditor(keepPending=false){if(!keepPending){pendingOutfit=profileDraft?.outfit||null;const equipped=savedAvatar.equippedItems||[];wardrobeSelection=savedAvatar.outfitId==='formal'||equipped.includes('formal_jacket')?'formal_jacket':equipped.includes('formal_shoes')?'formal_shoes':equipped.includes('formal_tie')?'formal_tie':'';}$('profileName').value=profileDraft?.name??$('nameInput').value;writeAvatarDraft(profileDraft?.avatar||savedAvatar);if(profileDraft)wardrobeSelection=profileDraft.selection;syncGenderOptions();openModal('profileModal');world.createAvatarPreview($('avatarPreview'),{...savedAvatar,...readAvatar()});world.setAvatarName(world.preview.model,$('profileName').value.trim()||'Khách');applyDraft();}$('profileBtn').onclick=()=>authenticated?showProfileEditor(false):showLogin();$('profileName').addEventListener('input',applyDraft);
 ['skinColor','hairColor','shirtColor','pantsColor','stripeColor','shoeColor','femaleHairStyle','markingColor','backMarking','showMarking','jacketColor','tieColor','formalShoesColor','muShortsColor'].forEach(id=>$(id)?.addEventListener('input',applyDraft));
 $('muJerseyNumber')?.addEventListener('input',event=>{event.currentTarget.value=String(event.currentTarget.value||'').replace(/\D/g,'').slice(0,3);applyDraft();});
@@ -993,6 +1062,11 @@ function renderEventShopItem(item,preview,actions){
     button.disabled=true;
     button.title='Chỉ dùng thử tại quảng trường';
   }
+  if(wheelchair&&!chair){
+    button.dataset.meditationWheelchair='';
+    button.dataset.outsideDisabled=String(button.disabled);
+    button.disabled||=meditationAudioActive;
+  }
   button.onclick=async()=>{
     button.disabled=true;
     const accepted=await sendEquipment(active
@@ -1003,7 +1077,7 @@ function renderEventShopItem(item,preview,actions){
       world.focusControls();
       if(wheelchair)toast('Đến gần xe lăn và nhấn E để ngồi.');
     }
-    button.disabled=false;
+    button.disabled=wheelchair&&!chair&&meditationAudioActive;
   };
   note.textContent=owned?'Đã sở hữu':wardrobeOnly&&item.expiresAt
     ?'Dùng đến '+new Date(item.expiresAt).toLocaleString('vi-VN',{timeZone:EVENT_TIME_ZONE})
@@ -1170,7 +1244,7 @@ function showFloatingChatMessage(message){const root=$('floatingChatMessages');i
 function renderChat(items){$('chatMessages').replaceChildren();items.forEach(appendChat);}
 
 function parseVideo(value){const raw=String(value||'').trim();if(isValidVideoId(raw))return raw;try{const u=new URL(raw),host=u.hostname.toLowerCase().replace(/^www\./,'');if(host==='youtu.be')return u.pathname.split('/').filter(Boolean)[0]||'';if(['youtube.com','m.youtube.com','youtube-nocookie.com'].includes(host)){const direct=u.searchParams.get('v');if(direct)return direct;const m=u.pathname.match(/^\/(?:embed|live|shorts)\/([A-Za-z0-9_-]{11})/);return m?.[1]||'';}}catch{}return '';}
-$('chooseVideo').onclick=$('cinemaSubmitBtn').onclick=()=>openMedia('host');
+$('chooseVideo').onclick=$('cinemaSubmitBtn').onclick=()=>openMedia('queue');
 let youtubeReady=null;
 function ensureYoutubeApi(){if(window.YT?.Player)return Promise.resolve();if(!youtubeReady){const pending=new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(new Error('YOUTUBE_API_TIMEOUT')),12000),prev=window.onYouTubeIframeAPIReady;window.onYouTubeIframeAPIReady=()=>{clearTimeout(timeout);prev?.();resolve();};const script=document.createElement('script');script.src='https://www.youtube.com/iframe_api';script.onerror=()=>{clearTimeout(timeout);reject(new Error('YOUTUBE_API_UNAVAILABLE'));};document.head.append(script);});youtubeReady=pending.catch(error=>{youtubeReady=null;throw error;});}return youtubeReady;}
 let dashPlayer=null;
@@ -1197,6 +1271,7 @@ function playbackTarget(state,video){
   return Number.isFinite(video?.duration)&&video.duration>0?Math.min(raw,Math.max(0,video.duration-.05)):raw;
 }
 function canAdminPlayback(){return platformRole==='admin'||platformRole==='owner';}
+function cinemaPanelRestricted(){return meditationAudioActive||Boolean(inLocalIcu());}
 function canReplaceFormerHostMedia(){
   return CINEMA_ROOM_IDS.includes(currentRoom)&&!canAdminPlayback()&&
     !!playerId&&roomState?.hostId===playerId&&roomState.hostCanReplace===true&&!!roomState.video?.media?.id;
@@ -1205,24 +1280,36 @@ function refreshPlaybackControls(){
   const visible=CINEMA_ROOM_IDS.includes(currentRoom), admin=canAdminPlayback();
   const host=roomState?.hostId===playerId, permissions=roomState?.hostPlayback||{};
   const caps=playbackCapabilities(videoState.media);
+  const approval=roomState?.activity?.suggestions;
+  const maySuggest=authenticated&&(admin||host||approval?.video!==false||approval?.live!==false);
   const rights={
-    chooseVideo:admin||host,cinemaSubmitBtn:admin||host,playVideo:admin&&caps.transport,pauseVideo:admin&&caps.transport,
-    nextMedia:admin,stopVideo:admin&&!!videoState.media,restartVideo:admin&&caps.seek,
+    chooseVideo:maySuggest,cinemaSubmitBtn:maySuggest,playVideo:admin&&caps.transport,pauseVideo:admin&&caps.transport,
+    nextMedia:admin&&!!roomState?.queue?.length,stopVideo:admin&&!!videoState.media,restartVideo:admin&&caps.seek,
     seekEarlier:admin&&(caps.seek||caps.dvr),seekLater:admin&&(caps.seek||caps.dvr),
     liveBack:caps.dvr&&(admin||host&&permissions.enabled&&permissions.back),
     liveEdge:admin?caps.goLive:caps.dvr&&host&&permissions.enabled&&permissions.live,
-    queueAddBtn:authenticated
+    queueAddBtn:maySuggest
   };
-  for(const [id,enabled] of Object.entries(rights))$(id).disabled=!(visible&&enabled);
-  $('queueBtn').disabled=!visible;
-  $('cinemaSubmitBtn').classList.toggle('hidden',!visible||!admin&&!host);
+  const restricted=cinemaPanelRestricted(),hasQueue=!!roomState?.queue?.length;
+  for(const [id,enabled] of Object.entries(rights)){
+    $(id).disabled=restricted||!(visible&&enabled);
+    if(id!=='cinemaSubmitBtn')$(id).classList.toggle('hidden',!visible||!enabled);
+  }
+  $('queueBtn').disabled=!visible||restricted;
+  $('cinemaSubmitBtn').classList.toggle('hidden',!visible||!maySuggest||hasQueue);
+  $('queuePreview').classList.toggle('hidden',!visible||!hasQueue);
+  $('queuePreviewAdd').hidden=!maySuggest;
+  $('queuePreviewAdd').disabled=restricted;
+  $('queueNextPreview').disabled=restricted;
+  $('ownerSeek').hidden=!visible||!admin||!caps.seek&&!caps.dvr;
+  $('pollFunction').disabled=restricted||!visible;
   $('mediaAdminOverride').classList.toggle('hidden',!visible||!admin||mediaIntent==='tower');
   const replace=canReplaceFormerHostMedia()&&mediaIntent!=='tower';
   $('submitFormerHostReplacement').classList.toggle('hidden',!replace);
   $('submitMedia').textContent=mediaIntent==='tower'?'Phát trên màn hình tháp':replace?'Thêm vào hàng chờ':'Gửi vào hàng chờ';
   $('submitMediaNow').textContent=videoState.media?'Thay và phát ngay':'Phát ngay';
-  $('ownerStatus').textContent=admin?'Quản trị phát nội dung':
-    host?'Chủ phòng · điều khiển DVR theo quyền được cấp':'Khách xem · âm lượng cá nhân';
+  $('ownerStatus').textContent=admin?'Bạn đang có quyền quản trị':
+    host?'Bạn đang quản lý phòng':'Bạn đang tham gia phòng';
   $('playbackLimits').textContent=videoState.media?.type==='web'
     ?'Trang nhúng chưa có API điều khiển. Quản trị có thể dừng hoặc thay nội dung.'
     :caps.live&&!caps.dvr?'Nguồn live hiện chưa xác nhận cửa sổ DVR.'
@@ -1254,7 +1341,7 @@ function refreshCinemaEffectsControls(){
   light.querySelector('use').setAttribute('href',lightingOn?'#icon-cinema-light-off':'#icon-cinema-light');
   light.disabled=disabled||!general||locked(general);
   spot.querySelector('span').textContent=spotlightOn?'Tắt đèn hiệu':'Bật đèn hiệu';
-  spot.disabled=disabled||!stage||stage<(state?.spotlight.rank||0);
+  spot.disabled=meditationAudioActive||disabled||!stage||stage<(state?.spotlight.rank||0);
   spot.title=stage&&stage<(state?.spotlight.rank||0)?effectMessages.EFFECT_LOCKED:'';
   $('pickCinemaSpotlight').disabled=spot.disabled||!spotlightOn;
   $('resetCinemaSpotlight').disabled=$('pickCinemaSpotlight').disabled||!state?.spotlight.target;
@@ -1270,6 +1357,7 @@ function refreshCinemaEffectsControls(){
   if(world?.spotlightPick&&$('pickCinemaSpotlight').disabled)world.chooseSpotlightTarget(null);
 }
 async function sendCinemaEffect(data){
+  if(meditationAudioActive&&data.action==='spotlight')return;
   if(effectPending||!socket.connected)return;
   const room=currentRoom;
   effectPending=true;refreshCinemaEffectsControls();
@@ -1288,6 +1376,7 @@ $('toggleCinemaSpotlights').onclick=()=>sendCinemaEffect({action:'spotlight',on:
 $('fireCinemaConfetti').onclick=()=>sendCinemaEffect({action:'confetti'});
 $('resetCinemaSpotlight').onclick=()=>sendCinemaEffect({action:'spotlight',target:null});
 $('pickCinemaSpotlight').onclick=()=>{
+  if(meditationAudioActive)return;
   hideFunctionalPanel('optionsPanel');
   world.focusControls();
   toast('Chọn một điểm trên sàn hoặc sân khấu. Nhấn Esc để hủy.');
@@ -1763,7 +1852,8 @@ function useReadyYoutube(record){
   syncVolumeUi();syncCinemaTransport(true);reportPlaybackMetadata();
 }
 function prepareQueuedYoutube(){
-  const item=roomState?.queue?.[0];
+  const queue=roomState?.queue;
+  const item=queue?.find(item=>item.id===roomState.activity?.nextId)??queue?.[0];
   if(currentRoom==='plaza'||!videoState.media||!item?.videoId||!['video','livestream'].includes(item.type)){
     clearQueuedYoutube();return;
   }
@@ -1855,7 +1945,13 @@ async function applyVideo(state){
       if(world.icu)world.icu.embedAvailable=true;
       placeholder.classList.add('hidden');
     });
-    iframe.src=media.url;player.append(iframe);prepareQueuedYoutube();
+    if(!isVimeo)iframe.dataset.cinemaAudioSource=media.url;
+    const source=new URL(media.url);
+    if(currentRoom===T1_CINEMA_ID&&meditationAudioActive){
+      source.searchParams.set(isVimeo?'muted':'mute',isVimeo?'1':'true');
+      if(!isVimeo)iframe.allow="autoplay 'none'; encrypted-media";
+    }
+    iframe.src=source.href;player.append(iframe);prepareQueuedYoutube();
     if(isVimeo)attachCinemaVimeo(iframe,token,placeholder);
     return;
   }
@@ -1894,6 +1990,7 @@ async function attachCinemaVimeo(frame,token,placeholder){
   }finally{clearTimeout(timer);}
 }
 function cinemaAction(action,data={},done){
+  if(cinemaPanelRestricted())return Promise.resolve(null);
   return new Promise(resolve=>socket.timeout(9000).emit('cinema:control',{action,revision:roomState?.playbackRevision,...data},(error,result)=>{
     if(error||!result?.ok)toast(playbackError(result?.error));
     else if(typeof done==='function')done(result);
@@ -1907,20 +2004,31 @@ $('stopVideo').onclick=()=>cinemaAction('stop');
 $('restartVideo').onclick=()=>cinemaAction('restart');
 $('seekEarlier').onclick=()=>cinemaAction('seek',{delta:-15});
 $('seekLater').onclick=()=>cinemaAction('seek',{delta:15});
+$('ownerSeekApply').onclick=()=>{
+  const time=$('ownerSeekTime').valueAsNumber;
+  if(Number.isFinite(time)&&time>=0)cinemaAction('seek',{time});
+};
 $('liveBack').onclick=()=>cinemaAction('back',{delta:15});
 $('liveEdge').onclick=()=>cinemaAction('live');
-document.addEventListener('pointerdown',()=>{
+document.addEventListener('pointerdown',event=>{
+  if(event.isTrusted)unlockMeditationAudio();
   if(CINEMA_ROOM_IDS.includes(currentRoom)&&videoState.playing){
     if(autoplayMuted){autoplayMuted=false;syncVolumeUi();}
     syncCinemaTransport();
   }
 });
+document.addEventListener('pointerup',event=>{
+  if(event.isTrusted&&event.pointerType==='touch')unlockMeditationAudio();
+},true);
 function postureShortcut(code,shift,ctrl){
-  if(!CINEMA_ROOM_IDS.includes(currentRoom))return null;
+  if(!CINEMA_ROOM_IDS.includes(currentRoom)||world.local?.userData.meditation)return null;
   if(shift&&!ctrl)return code==='KeyE'?'prone':code==='KeyQ'?'chest':null;
   return ctrl&&!shift&&code==='KeyE'?'floor':null;
 }
 function performGameInteraction(key){
+  world.cancelTapNavigation();
+  if(key==='R'){requestProstration();return;}
+  if(world.local?.userData.meditation){controlSeatedMeditation(key);return;}
   if(key==='E'&&!handleContextInteraction('E')){
     if(currentRoom==='plaza'){
       if(world.nearTicket())openModal('roomsModal');
@@ -1933,13 +2041,20 @@ function performGameInteraction(key){
     else handleContextInteraction('Q');
   }
 }
+function gameplayKeyboardBlocked(event){
+  return policyGate.open||hostReplaceDialog.open||activeFunctionalPanel==='homepagePanel'||activeFunctionalPanel==='cameraHelpPanel'||
+    event.isComposing||Boolean(event.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"]'));
+}
+world.gameplayKeyboardBlocked=gameplayKeyboardBlocked;
 window.addEventListener('keydown',e=>{
-  if(!CINEMA_ROOM_IDS.includes(currentRoom)||policyGate.open||hostReplaceDialog.open||e.altKey||e.metaKey||
-    e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
+  if(!CINEMA_ROOM_IDS.includes(currentRoom)||gameplayKeyboardBlocked(e)||e.altKey||e.metaKey)return;
   const action=postureShortcut(e.code,e.shiftKey,e.ctrlKey);
   if(action){
     e.preventDefault();
-    if(!e.repeat)requestAction(action);
+    if(!e.repeat){
+      if(e.shiftKey)world.sprintSuppressed=true;
+      requestAction(action);
+    }
   }
 },true);
 window.addEventListener('keydown',e=>{
@@ -1957,10 +2072,10 @@ window.addEventListener('keydown',e=>{
     e.preventDefault();
     return;
   }
-  if(e.defaultPrevented||e.ctrlKey||e.shiftKey||e.altKey||e.metaKey||
-    e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
+  if(gameplayKeyboardBlocked(e)||e.defaultPrevented||e.ctrlKey||e.shiftKey||e.altKey||e.metaKey)return;
   if(e.isTrusted&&!e.repeat&&inLocalIcu())world.icu.unlockAudio();
-  if(!e.repeat&&(e.code==='KeyE'||e.code==='KeyQ'))performGameInteraction(e.code.slice(-1));
+  if(e.isTrusted&&!e.repeat)unlockMeditationAudio();
+  if(!e.repeat&&['KeyE','KeyQ','KeyR'].includes(e.code))performGameInteraction(e.code.slice(-1));
 });
 $('seatsBtn').onclick=()=>{renderSeats();refreshSeatSelectionSummary();toggleFunctionalPanel('seatMap');};
 $('closeSeatMap').onclick=()=>hideFunctionalPanel('seatMap');
@@ -1968,8 +2083,78 @@ function formatSeatSelectionLabel(seatId){const double=seatId?.match(/^J([1-6])(
 function refreshSeatSelectionSummary(){const title=$('seatSelectionTitle'),detail=$('seatSelectionDetail');if(!title||!detail)return;const selected=world?.localSeat||world?.seatPath?.seatId;if(selected){title.textContent=`Ghế đang chọn · ${formatSeatSelectionLabel(selected)}`;detail.textContent=world?.localSeat?'Bạn đang ngồi tại ghế này.':'Đang di chuyển đến ghế đã chọn.';}else{title.textContent='Chọn một chỗ bạn thích';detail.textContent='Kéo chuột để nhìn quanh từ chỗ ngồi.';}}
 function createSeatIcon(){const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');svg.setAttribute('width','24');svg.setAttribute('height','24');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');for(const d of ['M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3','M2 16v-2a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v2','M2 16h20','M4 16v4M20 16v4']){const path=document.createElementNS(ns,'path');path.setAttribute('d',d);svg.append(path);}svg.setAttribute('aria-hidden','true');return svg;}
 function renderSeats(){const grid=$('seatGrid');grid.className='seat-grid';grid.replaceChildren();for(let row=0;row<10;row++){const letter=String.fromCharCode(65+row),isDoubleRow=row===9,line=document.createElement('div');line.className='seat-map-row'+(isDoubleRow?' paired-row':'');const label=document.createElement('b');label.className='seat-row-label';label.textContent=letter;line.append(label);if(isDoubleRow){const pairs=document.createElement('div');pairs.className='seat-pairs';pairs.style.gridColumn='2 / 16';for(let unit=1;unit<=6;unit++){const pair=document.createElement('div'),[leftId,rightId]=rowJSeatIds(unit);pair.className='seat-pair-unit';const pairLabel=document.createElement('span');pairLabel.className='seat-pair-label';pairLabel.textContent=String(unit);pair.append(pairLabel);for(const [seatId,side] of [[leftId,'left'],[rightId,'right']]){const owner=roomState?.seats?.[seatId],button=document.createElement('button');button.className='seat-cell seat-double-half '+(owner?(owner===playerId?'selected':'occupied'):'vip');button.type='button';button.dataset.seatId=seatId;button.append(createSeatIcon());button.setAttribute('aria-label',`Ghế đôi J${unit}, chỗ ${side==='left'?'bên trái':'bên phải'}${owner?(owner===playerId?', ghế của bạn':', đã có người'):''}`);button.title=`Ghế đôi J${unit} · ${side==='left'?'bên trái':'bên phải'} · ${owner?(owner===playerId?'Bạn đang ngồi':'Đã có người'):'Còn trống'}`;button.disabled=!!owner&&owner!==playerId;button.onclick=()=>{if(owner===playerId)return;selectCinemaSeat(seatId);$('seatMap').classList.add('hidden');};pair.append(button);}pairs.append(pair);}line.append(pairs);}else{for(let index=0;index<12;index++){const seatId=`${letter}${index+1}`,owner=roomState?.seats?.[seatId],button=document.createElement('button');button.className='seat-cell '+(owner?(owner===playerId?'selected':'occupied'):row<3?'regular':'vip');button.type='button';button.dataset.seatId=seatId;button.style.gridColumn=String(SEAT_MAP_COLUMNS[index]);button.append(createSeatIcon());const number=document.createElement('span');number.className='seat-number';number.textContent=String(index+1);button.append(number);const zone=row<3?'Khu phổ thông':'Khu VIP';button.title=`Ghế ${seatId} · ${owner?(owner===playerId?'Bạn đang ngồi':'Đã có người'):zone}`;button.setAttribute('aria-label',`Ghế ${seatId}${owner?(owner===playerId?', ghế của bạn':', đã có người'):''}`);button.disabled=!!owner&&owner!==playerId;button.onclick=()=>{if(owner===playerId)return;selectCinemaSeat(seatId);$('seatMap').classList.add('hidden');};line.append(button);}}grid.append(line);}}
-function syncVolumeUi(){if(vimeoPlayback){vimeoPlayback.player.setVolume(volumeLevel/100).catch(()=>{});vimeoPlayback.player.setMuted(volumeMuted||autoplayMuted).catch(()=>{});}const slider=$('volumeSlider'),value=$('volumeValue'),mute=$('volumeMute'),soundOn=$('volumeOnIcon'),soundOff=$('volumeOffIcon');slider.value=String(volumeLevel);value.textContent=volumeMuted?'T\u1EAFt':`${volumeLevel}%`;soundOn.classList.toggle('hidden',volumeMuted);soundOff.classList.toggle('hidden',!volumeMuted);mute.title=volumeMuted?'B\u1EADt ti\u1EBFng':'T\u1EAFt ti\u1EBFng';mute.setAttribute('aria-label',mute.title);mute.setAttribute('aria-pressed',String(volumeMuted));if(meshVideo){meshVideo.volume=volumeLevel/100;meshVideo.muted=!meshVideo.dataset.pictureReady||volumeMuted||autoplayMuted;}if(ytPlayer){ytPlayer.setVolume?.(volumeLevel);(volumeMuted||autoplayMuted)?ytPlayer.mute?.():ytPlayer.unMute?.();}}
-$('cameraHelpPanel').addEventListener('click',e=>e.stopPropagation());function setCameraHelp(open){setFunctionalPanel('cameraHelpPanel',open);}function refreshCameraButtons(){const active=world.cameraPresetName||'third';document.querySelectorAll('[data-camera]').forEach(button=>{const selected=button.dataset.camera===active,hideFront=(button.dataset.camera==='front'&&active!=='third')||(currentRoom==='gathering'&&!['first','third'].includes(button.dataset.camera))||(inLocalIcu()&&!['first','third','screen'].includes(button.dataset.camera));button.setAttribute('aria-pressed',String(selected));button.classList.toggle('hidden',hideFront);button.setAttribute('aria-hidden',String(hideFront));button.tabIndex=hideFront?-1:0;});}document.querySelectorAll('[data-camera]').forEach(button=>button.onclick=()=>{world.cameraPreset(button.dataset.camera);refreshCameraButtons();});$('cameraHelpBtn').onclick=()=>setCameraHelp($('cameraHelpPanel').classList.contains('hidden'));$('cameraHelpClose').onclick=()=>setCameraHelp(false);$('helpBtn').onclick=()=>setCameraHelp($('cameraHelpPanel').classList.contains('hidden'));refreshCameraButtons();$('volumeSlider').oninput=e=>{volumeLevel=Number(e.target.value);if(volumeLevel>0)volumeMuted=false;localStorage.setItem('epartyVolume',String(volumeLevel));localStorage.setItem('epartyMuted',String(volumeMuted));syncVolumeUi();};$('volumeMute').onclick=()=>{volumeMuted=!volumeMuted;localStorage.setItem('epartyMuted',String(volumeMuted));syncVolumeUi();};syncVolumeUi();
+function syncVolumeUi(){const slider=$('volumeSlider'),value=$('volumeValue'),mute=$('volumeMute'),soundOn=$('volumeOnIcon'),soundOff=$('volumeOffIcon');slider.value=String(volumeLevel);value.textContent=volumeMuted?'T\u1EAFt':`${volumeLevel}%`;soundOn.classList.toggle('hidden',volumeMuted);soundOff.classList.toggle('hidden',!volumeMuted);mute.title=volumeMuted?'B\u1EADt ti\u1EBFng':'T\u1EAFt ti\u1EBFng';mute.setAttribute('aria-label',mute.title);mute.setAttribute('aria-pressed',String(volumeMuted));syncCinemaMediaVolume();}
+function unlockMeditationAudio(){
+  if(!meditationAudioActive)return;
+  world.woodenFishAudio?.unlock();
+  meditationMusic.play();
+}
+function updateMeditationAudio(position){
+  if(currentRoom===T1_CINEMA_ID&&position&&Math.hypot(position.x-MEDITATION_ENTRY.x,position.z-MEDITATION_ENTRY.z)<5){
+    meditationMusic.prepare();
+  }
+  const inside=currentRoom===T1_CINEMA_ID&&meditationAudioInside(position,meditationAudioActive);
+  if(inside===meditationAudioActive)return;
+  meditationAudioActive=inside;
+  document.body.classList.toggle('meditation-context',inside);
+  syncCinemaMediaVolume();
+  for(const id of ['ownerFunction','seatsFunction','queueFunction','seatsBtn','pollFunction'])$(id).disabled=inside;
+  if(inside){
+    for(const panel of meditationDisabledPanels){
+      if(!$(panel).classList.contains('hidden'))hideFunctionalPanel(panel);
+    }
+    if(hostReplaceDialog.open)hostReplaceDialog.close();
+    if(isMeditationCinemaPreset(world.cameraPresetName))world.cameraPreset('third');
+  }
+  refreshCameraButtons();
+  refreshPlaybackControls();
+  refreshCinemaEffectsControls();
+  updateChairClaimButton();
+  for(const button of $('shopModal').querySelectorAll('[data-meditation-wheelchair]')){
+    button.disabled=inside||button.dataset.outsideDisabled==='true';
+  }
+}
+function syncCinemaMediaVolume(){
+  const muted=volumeMuted||autoplayMuted||meditationAudioActive,volume=meditationAudioActive?0:volumeLevel;
+  const masterVolume=volumeMuted?0:volumeLevel/100;
+  if(!meditationAudioActive)meditationMusic.setZone(false,masterVolume);
+  world?.woodenFishAudio?.setVolume(meditationAudioActive?masterVolume:0);
+  if(vimeoPlayback){vimeoPlayback.player.setVolume(volume/100).catch(()=>{});vimeoPlayback.player.setMuted(muted).catch(()=>{});}
+  if(meshVideo){meshVideo.volume=volume/100;meshVideo.muted=!meshVideo.dataset.pictureReady||muted;}
+  if(ytPlayer){ytPlayer.setVolume?.(volume);muted?ytPlayer.mute?.():ytPlayer.unMute?.();}
+  if(currentRoom===T1_CINEMA_ID&&videoState.media?.type==='web'){
+    const frame=world?.cinemaSurface?.querySelector('iframe[data-cinema-audio-source]');
+    if(frame){
+      // The native Dailymotion embed applies its audio settings on navigation.
+      const source=new URL(frame.dataset.cinemaAudioSource);
+      if(meditationAudioActive)source.searchParams.set('mute','true');
+      if(frame.src!==source.href){
+        frame.allow=meditationAudioActive?"autoplay 'none'; encrypted-media":'autoplay; encrypted-media';
+        frame.src=source.href;
+      }
+    }
+  }
+  if(meditationAudioActive)meditationMusic.setZone(true,masterVolume);
+}
+function refreshCameraButtons(){const active=world.cameraPresetName||'third';document.querySelectorAll('[data-camera]').forEach(button=>{const selected=button.dataset.camera===active,hideFront=(button.dataset.camera==='front'&&active!=='third')||(currentRoom==='gathering'&&!['first','third'].includes(button.dataset.camera))||(inLocalIcu()&&!['first','third','screen'].includes(button.dataset.camera));button.setAttribute('aria-pressed',String(selected));button.classList.toggle('hidden',hideFront);button.setAttribute('aria-hidden',String(hideFront));button.disabled=meditationAudioActive&&isMeditationCinemaPreset(button.dataset.camera);button.tabIndex=hideFront||button.disabled?-1:0;});}document.querySelectorAll('[data-camera]').forEach(button=>button.onclick=()=>{if(button.disabled)return;world.cameraPreset(button.dataset.camera);refreshCameraButtons();});
+let guideOpener;
+for(const id of ['guideFunction','cameraHelpBtn','helpBtn']){
+  $(id).onclick=()=>{
+    if(!$('cameraHelpPanel').classList.contains('hidden'))return hideFunctionalPanel('cameraHelpPanel');
+    guideOpener=$(id);
+    $('guideSeats').disabled=$('seatsFunction').disabled;
+    setFunctionalPanel('cameraHelpPanel');
+    $('cameraHelpClose').focus();
+  };
+}
+$('cameraHelpClose').onclick=()=>{
+  hideFunctionalPanel('cameraHelpPanel');
+  guideOpener?.focus();
+};
+$('guideSeats').onclick=()=>{
+  if(!$('seatsFunction').disabled)$('seatsFunction').click();
+};
+refreshCameraButtons();$('volumeSlider').oninput=e=>{volumeLevel=Number(e.target.value);if(volumeLevel>0)volumeMuted=false;localStorage.setItem('epartyVolume',String(volumeLevel));localStorage.setItem('epartyMuted',String(volumeMuted));syncVolumeUi();};$('volumeMute').onclick=()=>{volumeMuted=!volumeMuted;localStorage.setItem('epartyMuted',String(volumeMuted));syncVolumeUi();};syncVolumeUi();
 function actionError(result){
   if(result?.error==='OXYGEN_HANDS'||result?.error==='OXYGEN_BUSY')return oxygenErrors[result.error];
   if(result?.error==='ICU_BUSY')return 'Hãy hoàn tất tương tác với cửa hoặc rời giường ICU trước.';
@@ -1996,10 +2181,16 @@ function saveMediaDraft(){
     description:$('mediaDescriptionInput').value});
 }
 function setMediaTab(tab){
+  const allowed=tab=>{
+    if(mediaIntent==='tower'||canAdminPlayback()||roomState?.hostId===playerId)return true;
+    return roomState?.activity?.suggestions?.[tab==='livestream'?'live':'video']!==false;
+  };
+  if(!allowed(tab))tab=['video','livestream','web'].find(allowed)||'video';
   mediaTab=tab;
   $('mediaPreview').replaceChildren();
   $('mediaPreview').classList.add('hidden');
   document.querySelectorAll('[data-media-tab]').forEach(button=>{
+    button.hidden=!allowed(button.dataset.mediaTab);
     const active=button.dataset.mediaTab===tab;
     button.classList.toggle('active',active);
     button.setAttribute('aria-pressed',String(active));
@@ -2009,6 +2200,7 @@ function setMediaTab(tab){
   updateMediaSourceHint();
 }
 function openMedia(intent){
+  if(cinemaPanelRestricted()&&intent!=='tower')return;
   if(intent==='tower'){
     if(!plazaOwnerAccess||currentRoom!=='plaza')return toast('Chỉ tài khoản chủ quảng trường đã xác thực mới được quản lý nội dung');
   }else if(!CINEMA_ROOM_IDS.includes(currentRoom)||!authenticated||
@@ -2031,6 +2223,7 @@ function openMedia(intent){
 }
 $('queueBtn').onclick=()=>{renderQueue();toggleFunctionalPanel('queueModal');};
 $('queueAddBtn').onclick=()=>openMedia('queue');
+$('queuePreviewAdd').onclick=()=>openMedia('queue');
 document.querySelectorAll('[data-media-tab]').forEach(button=>button.onclick=()=>setMediaTab(button.dataset.mediaTab));
 $('mediaForm').addEventListener('input',saveMediaDraft);
 $('contactCinemaBtn').onclick=()=>{if(!CINEMA_ROOM_IDS.includes(currentRoom))return;$('contactFeedbackStatus').textContent='';openModal('contactCinemaModal');};
@@ -2216,19 +2409,176 @@ async function submitMedia(override=false,replacement=null){
 $('mediaForm').onsubmit=event=>{event.preventDefault();submitMedia();};
 $('submitMediaNow').onclick=()=>submitMedia(true);
 $('submitFormerHostReplacement').onclick=()=>confirmFormerHostReplacement();
-let queueRenderKey='';
+const participationErrors={
+  CINEMA_CONTEXT:'Tính năng này chỉ dùng trong khu vực chiếu phim.',
+  SUGGESTION_DISABLED:'Chủ phòng đang tắt đề xuất cho loại nội dung này.',
+  POLL_CLOSED:'Bình chọn đã đóng hoặc vừa thay đổi.',
+  POLL_INPUT:'Kiểm tra câu hỏi, phương án và thời gian bình chọn.',
+  POLL_BUSY:'Hãy hoàn tất bình chọn hiện tại trước.',
+  POLL_FINAL:'Câu trả lời đã được khóa.'
+};
+let participationPending=false,queueCurrentKey='',ownerKey='',homepageKey='',previewMediaId=null;
+async function participate(data){
+  if(participationPending||cinemaPanelRestricted()||!socket.connected||!authenticated)return null;
+  participationPending=true;
+  const id=currentRoom;
+  try{
+    const response=await socket.timeout(4200).emitWithAck('cinema:participate',{...data,roomId:id});
+    if(id===currentRoom&&!response?.ok&&response?.error!=='VOTE_UNCHANGED'){
+      toast(participationErrors[response?.error]||playbackError(response?.error));
+    }
+    return response;
+  }catch{
+    if(id===currentRoom)toast('Chưa nhận được phản hồi từ máy chủ.');
+    return null;
+  }finally{participationPending=false;}
+}
+const queueCards=createCinemaQueue($('queueItems'),{
+  vote:(id,vote)=>participate({action:'queueVote',id,vote,turn:roomState?.activity?.turn}),
+  remove:id=>cinemaAction('remove',{id}),
+  pin:(id,on)=>cinemaAction('pinNext',{id:on?id:null}),
+  play:(id,keepInterrupted)=>cinemaAction('now',{id,keepInterrupted}),
+  replace:confirmFormerHostReplacement
+});
+const drawRoomPoll=createCinemaPoll($('pollBody'),poll=>participate({action:'poll',poll}));
+$('pollFunction').onclick=()=>{renderQueue();toggleFunctionalPanel('pollPanel');};
+$('queueNextPreview').onclick=()=>{
+  if(cinemaPanelRestricted())return;
+  const id=roomState?.activity?.nextId;
+  if(!id)return;
+  const host=roomState?.hostId===playerId,policy=roomState?.hostPlayback;
+  if(canAdminPlayback())cinemaAction('now',{id});
+  else if(host&&policy?.enabled&&!policy.lockQueue)cinemaAction('hostNext',{id});
+  else toggleFunctionalPanel('queueModal');
+};
+
+function drawOwner(room,activity,admin,host){
+  if(!room)return;
+  const key=JSON.stringify([room.id,room.hostId,room.players?.map(({id,name})=>[id,name]),admin,host,activity.suggestions,activity.suggestionLocks,room.hostPlayback]);
+  if(ownerKey===key)return;
+  ownerKey=key;
+  const members=room.players||[],manager=admin||host;
+  const name=members.find(p=>p.id===room.hostId)?.name||'Đang chờ';
+  $('ownerName').textContent=host?`${name} (bạn)`:name;
+  $('ownerMemberCount').textContent=members.length;
+  $('ownerOnline').textContent=`${room.count} người trong phòng`;
+  $('ownerMembers').replaceChildren(...members.map(player=>{
+    const row=ui('li'),badge=ui('span',player.name.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase(),'owner-initials');
+    const text=ui('div');text.append(ui('strong',player.id===playerId?`${player.name} (bạn)`:player.name));
+    if(player.id===room.hostId)text.append(ui('small','Chủ phòng'));
+    row.append(badge,text);
+    if(manager&&player.id!==playerId&&player.id!==room.hostId)row.append(control('Nhường quyền',()=>{
+      if(window.confirm(`Chuyển quyền chủ phòng cho ${player.name}?`))participate({action:'transferHost',id:player.id});
+    }));
+    return row;
+  }));
+  $('suggestionTitle').hidden=!manager;
+  $('ownerSuggestions').replaceChildren();
+  if(!manager)return;
+  for(const [kind,label] of [['video','Cho phép đề xuất video và trang nhúng'],['live','Cho phép đề xuất livestream']]){
+    const row=ui('div',null,'permission-row'),field=ui('label',label),toggle=ui('input');
+    toggle.type='checkbox';toggle.checked=activity.suggestions?.[kind]!==false;
+    const locked=activity.suggestionLocks?.[kind]===true;
+    toggle.disabled=!admin&&locked;
+    const update=(enabled,locked)=>participate({action:'suggestions',kind,enabled,locked});
+    toggle.onchange=async()=>{
+      const before=!toggle.checked,answer=await update(toggle.checked,locked);
+      if(!answer?.ok)toggle.checked=before;
+    };
+    field.append(toggle);row.append(field);
+    if(admin)row.append(control(locked?'Mở khóa quyền':'Khóa quyền',()=>update(toggle.checked,!locked),'queue-pin',true));
+    $('ownerSuggestions').append(row);
+  }
+  if(admin){
+    const locked=room.hostPlayback?.lockQueue===true;
+    $('ownerSuggestions').append(control(locked?'Mở khóa chuyển hàng chờ':'Khóa chuyển hàng chờ',()=>cinemaAction('queueLock',{locked:!locked}),'queue-pin'));
+  }
+}
+
 function renderQueue(){
   const items=roomState?.queue||[],admin=canAdminPlayback();
   const hostItems=canReplaceFormerHostMedia()?roomState.hostQueueIds||[]:[];
+  const activity=roomState?.activity||{},host=!!playerId&&roomState?.hostId===playerId;
+  const eligible=!!personalActivity.eligible&&!cinemaPanelRestricted();
   $('queueCount').textContent='HOMEGROUND PARTY ONLINE / '+items.length+' ĐỀ XUẤT';
   $('queueOnline').textContent=(roomState?.count||0)+' người đang cùng xem';
   $('queueEmpty').classList.toggle('hidden',!!items.length);
-  const key=JSON.stringify([currentRoom,items,videoState.media,videoState.playing,videoState.streamStatus,admin,hostItems]);
-  if(key===queueRenderKey)return;
-  queueRenderKey=key;
-  drawPlaybackCurrent($('queueCurrent'),videoState,admin,cinemaAction);
-  drawPlaybackQueue($('queueItems'),items,admin,cinemaAction,{hostItems,replaceAsHost:confirmFormerHostReplacement});
+  const badge=$('queueBadge');badge.hidden=!items.length;badge.textContent=items.length||'';
+  const next=items.find(item=>item.id===activity.nextId);
+  if((next?.id??null)!==previewMediaId){
+    $('queueNextPreview').querySelector('.media-thumb')?.remove();
+    if(next)$('queueNextPreview').prepend(thumbnail(next));
+    previewMediaId=next?.id??null;
+  }
+  $('queuePreviewTitle').textContent=next?.title||'Nội dung chưa đặt tên';
+  $('queuePreviewVotes').textContent=next?queueVoteLabel(activity,next.id):'';
+  $('ownerMedia').textContent=videoState.media?
+    `${videoState.media.title||'Nội dung chưa đặt tên'} · ${mediaLabel(videoState.media)}`:'Chưa có nội dung đang phát';
+  const key=JSON.stringify([currentRoom,videoState.media,videoState.playing,videoState.streamStatus,admin]);
+  if(key!==queueCurrentKey){
+    queueCurrentKey=key;
+    drawPlaybackCurrent($('queueCurrent'),videoState,admin,cinemaAction);
+  }
+  queueCards({items,activity,personal:{...personalActivity,eligible},admin,host,
+    locked:roomState?.hostPlayback?.lockQueue,pinned:roomState?.nextMediaId,hostItems});
+  drawRoomPoll({poll:activity.poll,manage:eligible&&(admin||host),eligible,now:()=>activityClock+performance.now(),
+    answer:personalActivity.pollId===activity.poll?.id?personalActivity.answer??null:null});
+  $('pollOnline').textContent=`${activity.eligibleCount??0} người có thể bình chọn`;
+  drawOwner(roomState,activity,admin,host);
+  refreshPlaybackControls();
 }
+
+function renderHomepage(){
+  const list=listedCinemas(),key=JSON.stringify([list,currentRoom,authenticated,$('nameInput').value]);
+  if(key===homepageKey)return;
+  homepageKey=key;
+  $('homepageUser').textContent=authenticated?$('nameInput').value:'Khách';
+  $('homepageCount').textContent=`${list.length} rạp chiếu`;
+  const root=$('homepageCinemas'),focused=document.activeElement?.dataset.destination;
+  root.replaceChildren(...list.map(room=>{
+    const button=ui('button',null,'homepage-cinema');button.type='button';button.dataset.destination=room.id;
+    const art=ui('span',null,'homepage-art');
+    if(room.media&&room.playing){
+      art.append(thumbnail(room.media),ui('span',room.media.title||'Đang chiếu','homepage-playing'));
+    }else{
+      const roomArt=ui('span',null,'room-art'+(room.id==='outdoor'?' outdoor':room.id===T1_CINEMA_ID?' t1':''));
+      roomArt.append(ui('span',null,'row-seats'));art.append(roomArt);
+    }
+    const information=ui('span',null,'homepage-room-info');
+    const name=ui('strong',null,'homepage-room-name');
+    name.append(icon('cinema-room'),ui('span',room.name));
+    information.append(name,ui('small',`${room.count} / ${room.capacity} người · ${
+      room.id===currentRoom?'Bạn đang ở đây':room.open===false?'Đang ẩn':room.available?'Còn chỗ':'Đã đầy'}`));
+    const arrow=icon('media-arrow');
+    button.append(art,information,arrow);
+    button.disabled=room.id!==currentRoom&&!canSelectCinema(room);
+    button.onclick=()=>homeDestination(room.id);
+    return button;
+  }));
+  if(focused)Array.from(root.children).find(button=>button.dataset.destination===focused)?.focus({preventScroll:true});
+}
+function homeDestination(id){
+  hideFunctionalPanel('homepagePanel');
+  if(currentRoom!==id)join(id);
+  else world.focusControls();
+}
+$('homepageFunction').onclick=()=>{
+  openModal('homepagePanel');renderHomepage();
+  $('homepagePanel').querySelector('[data-close]').focus();
+};
+$('homepageRefresh').onclick=async()=>{
+  try{
+    const response=await fetch('/api/rooms',{cache:'no-store'});
+    if(!response.ok)throw Error('ROOMS_UNAVAILABLE');
+    rooms=await response.json();renderHomepage();
+  }
+  catch{toast('Chưa cập nhật được danh sách rạp.');}
+};
+document.querySelectorAll('[data-home-room]').forEach(button=>button.onclick=()=>homeDestination(button.dataset.homeRoom));
+document.querySelectorAll('[data-home-panel]').forEach(button=>button.onclick=()=>{
+  hideFunctionalPanel('homepagePanel');
+  document.querySelector(`[data-panel="${button.dataset.homePanel}"]`)?.click();
+});
 function refreshT1Actions(){
   const menu=$('actionMenu'),gear=world?.local?.userData;
   const oxygen=Boolean(world?.oxygen?.owned(playerId));
@@ -2274,6 +2624,7 @@ for(const id of ['actionsBtn','emoteToggle','cinemaActionBtn','gatheringActionBt
   $(id).onclick=()=>{refreshT1Actions();toggleFunctionalPanel('actionMenu');};
 }
 function requestAction(action){
+  world.cancelTapNavigation();
   if(action==='exit'||action==='stand'&&postureExitState()||POSTURE_ACTIONS.includes(action)){
     if(!CINEMA_ROOM_IDS.includes(currentRoom)||joinPendingRoom)return;
     const command=action==='stand'?'exit':action;
@@ -2299,7 +2650,8 @@ document.querySelectorAll('[data-action]').forEach(button=>button.onclick=()=>{
   requestAction(button.dataset.action);
 });
 $('postureExit').onclick=()=>{
-  requestAction('exit');
+  if(world.local?.userData.meditation)controlSeatedMeditation('Q');
+  else requestAction('exit');
   world.focusControls();
 };
 function requestBenchSit(){const spot=world.nearestBench();if(!spot)return toast('Hãy đến gần một ghế đá');socket.emit('interaction:action',{action:'sit',spot},res=>{if(!res?.ok)toast(res.error==='OCCUPIED'?'Ghế này đang có người':'Hãy đến gần ghế đá hơn');else world.setLocalBench(spot);});}
@@ -2320,8 +2672,19 @@ function interactWithNearbySeat(){
 }
 function contextualAction(){
   if(joinPendingRoom||!world.local)return null;
-  if(world.doorActor(world.local))return null;
   const u=world.local.userData,patient=world.icu?.patient(playerId);
+  if(u.meditation){
+    const phase=meditationPhase(u.meditation,world.postureTime());
+    if(u.meditation.kind==='prostration'){
+      const action=phase==='idle'?'prostrationResume':['prepare','prostrate'].includes(phase)?'prostrationStop':null;
+      return action?{action,id:u.meditation.id}:null;
+    }
+    const action=phase==='idle'?(u.meditation.kind==='fish'?'woodenFishStart':'meditationStart'):
+      ['strike','pickup'].includes(phase)?'woodenFishStop':
+      ['active','prepare'].includes(phase)?'meditationStop':null;
+    return action?{action,id:u.meditation.id}:null;
+  }
+  if(world.doorActor(world.local))return null;
   if(patient)return ['entering','releaseQueue','releaseCare','leaving'].includes(patient.phase)?null:{action:'icuLeave',id:patient.id};
   if(inLocalIcu()&&!u.wheelchairId&&!u.seated&&!u.chest?.active&&!world.blocksStandingMovement()&&!ownedOxygen()){
     const supply=world.icu.nearbySupply(world.local);
@@ -2337,13 +2700,19 @@ function contextualAction(){
   if(currentRoom===T1_CINEMA_ID&&!u.seated&&!world.seatAction&&!world.seatPath&&!ownedOxygen()&&
     postureTarget(u.posture)!=='floor'&&!postureBusy(u.posture,world.postureTime())){
     const door=world.nearbyT1Door();
-    if(door?.id==='right'&&(postureTarget(u.posture)!=='standing'||u.chest?.active))return null;
+    if(door&&(postureTarget(u.posture)!=='standing'||u.chest?.active))return null;
     if(door?.phase==='closed'||door?.phase==='ajar')return {action:'doorOpen',id:door.id};
     if(door?.phase==='open'&&!postureExitState())return {action:'doorClose',id:door.id};
   }
   if(world.blocksStandingMovement())return null;
-  const chair=world.nearestEventChair();
+  if(currentRoom===T1_CINEMA_ID&&u.meditationFootwear?.bare&&
+    canRetrieveMeditationShoes(world.localMeditationShoes,world.local.position))return {action:'meditationShoes'};
+  const chair=meditationAudioActive?null:world.nearestEventChair();
   if(chair)return {action:'sit',id:chair};
+  if(currentRoom===T1_CINEMA_ID&&!ownedOxygen()&&!u.chest?.active){
+    const cushion=nearestMeditationCushion(world.local.position,roomState?.meditation);
+    if(cushion)return {action:'meditationSit',id:cushion.id};
+  }
   if(nearbySeat())return {action:'seat'};
   if(currentRoom==='plaza'&&world.nearTicket())return null;
   if(u.eventFlag&&!u.seated&&!world.seatPath&&!world.seatAction&&!u.action)return {action:'wave'};
@@ -2354,7 +2723,12 @@ const contextualLabels={seat:['Ngồi trên ghế','icon-context-seat'],sit:['Ng
   doorOpen:['Mở cửa','icon-t1-door-open','E'],doorClose:['Đóng cửa','icon-t1-door-close','Q'],
   icuCurtainOpen:['Mở rèm','icon-t1-door-open','E'],icuCurtainClose:['Kéo rèm','icon-t1-door-close','E'],
   icuSupplyOpen:['Mở ngăn thiết bị','icon-t1-door-open','E'],icuSupplyClose:['Đóng ngăn thiết bị','icon-t1-door-close','E'],
-  icuReserve:['Nằm trên giường','icon-icu-bed','E'],icuLeave:['Rời giường','icon-icu-bed','Q']};
+  icuReserve:['Nằm trên giường','icon-icu-bed','E'],icuLeave:['Rời giường','icon-icu-bed','Q'],
+  meditationSit:['Ngồi xuống','action-floor','E'],meditationStart:['Ngồi thiền','action-floor','E'],
+  meditationStop:['Ngừng thiền','action-stand','Q'],woodenFishStart:['Gõ mõ','action-floor','E'],
+  prostrationResume:['Lạy Phật','action-floor','E'],prostrationStop:['Ngừng lạy Phật','action-stand','Q'],
+  woodenFishStop:['Dừng gõ mõ','action-stand','Q'],
+  meditationShoes:['Mang lại giày dép','action-stand','E']};
 let icuPending=false;
 function inLocalIcu(){
   const position=world?.local?.position;
@@ -2368,10 +2742,11 @@ function refreshIcuUi(){
     refreshIcuUi.inside=inside;
     $('cinemaPanel').classList.toggle('icu-active',inside);
     if(!inside)world?.restoreIcuFocus();
+    else if(meditationDisabledPanels.includes(activeFunctionalPanel))hideFunctionalPanel(activeFunctionalPanel);
     updateRoomToolbars();
   }
   const focus=cameraBar.querySelector('[data-camera="screen"]');
-  focus.disabled=inside&&!world.icu.focus?.tv&&!world.icu.findFocusTv();
+  focus.disabled=meditationAudioActive||inside&&!world.icu.focus?.tv&&!world.icu.findFocusTv();
   const label=inside?'Tập trung nhìn vào màn hình':'Lấy nét màn chiếu';
   if(focus.title!==label){focus.title=label;focus.setAttribute('aria-label',label);}
   if(!inside){
@@ -2434,6 +2809,49 @@ world.onIcuBoard=id=>{
   });
 };
 let doorInteractionPending=false;
+let meditationPending=false;
+let prostrationTargetCache;
+socket.on('t1:prostration-blocked',()=>toast('Không có bồ đoàn trống.'));
+function canStartProstration(){
+  const p=world.local?.position,u=world.local?.userData;
+  return meditationAudioActive&&p&&p.x<=MEDITATION_STEP_X&&!world.blocksStandingMovement()&&
+    meditationFootwearReady(u.meditationFootwear,u.avatarAppearance)&&!u.seated&&!u.wheelchairId&&
+    !u.chest?.active&&!u.eventFlag&&!u.action&&!world.seatAction&&!ownedOxygen();
+}
+function hasProstrationTarget(){
+  if(!canStartProstration())return false;
+  const p=world.local.position,occupancy=world.meditationOccupancy;
+  const cell=`${Math.round(p.x*2)},${Math.round(p.z*2)}`;
+  if(prostrationTargetCache?.cell===cell&&prostrationTargetCache.occupancy===occupancy)return prostrationTargetCache.available;
+  const target=findProstrationCushion(p,occupancy,(x,z)=>meditationBlocked(x,z,.31)||
+    meditationOccupantBlocked(x,z,.31,occupancy,playerId,p));
+  prostrationTargetCache={cell,occupancy,available:!!target};
+  return !!target;
+}
+function requestProstration(){
+  world.cancelTapNavigation();
+  if(!canStartProstration()||meditationPending)return;
+  unlockMeditationAudio();
+  meditationPending=true;
+  socket.timeout(3500).emit('t1:meditation-sit',{kind:'prostration'},(error,result)=>{
+    meditationPending=false;
+    if(!error&&result?.ok)return;
+    toast(result?.error==='MEDITATION_NO_CUSHION'?'Không có bồ đoàn trống.':'Chưa thể quỳ lạy ở vị trí này.');
+  });
+  world.focusControls();
+}
+$('prostrationPrompt').onclick=requestProstration;
+function controlSeatedMeditation(key){
+  const session=world.local?.userData.meditation;
+  if(!session||meditationPending)return;
+  const phase=meditationPhase(session,world.postureTime());
+  const command=key==='E'&&phase==='idle'?'start':key==='Q'&&['prepare','active','pickup','strike','prostrate'].includes(phase)?'stop':
+    key==='Q'&&['idle','approach','enter'].includes(phase)?'stand':null;
+  if(!command)return;
+  if(session.kind==='fish')world.woodenFishAudio?.unlock();
+  meditationPending=true;
+  socket.timeout(3000).emit('t1:meditation-control',{command,revision:session.revision,sessionStart:session.start},()=>{meditationPending=false;});
+}
 function refreshContextPrompt(context=contextualAction()){
   const prompt=$('sitPrompt'),label=contextualLabels[context?.action];
   prompt.classList.toggle('hidden',!label);
@@ -2447,8 +2865,30 @@ function refreshContextPrompt(context=contextualAction()){
   $('contextPromptIcon').setAttribute('href','#'+icon);
 }
 function handleContextInteraction(key){
+  world.cancelTapNavigation();
   const context=contextualAction();
+  if(world.local?.userData.meditation){
+    controlSeatedMeditation(key??contextualLabels[context?.action]?.[2]);return true;
+  }
   if(!context)return false;
+  if(context.action==='meditationShoes'){
+    if(key==='Q')return false;
+    socket.timeout(2500).emit('t1:footwear-retrieve',{},(error,result)=>{
+      if(error||!result?.ok)toast('Hãy đứng gần giày dép ở khu vực lối vào.');
+    });
+    world.focusControls();return true;
+  }
+  if(context.action==='meditationSit'){
+    if(key==='Q')return false;
+    if(meditationPending)return true;
+    world.woodenFishAudio?.unlock();meditationPending=true;
+    socket.timeout(3500).emit('t1:meditation-sit',{id:context.id},(error,result)=>{
+      meditationPending=false;
+      if(currentRoom!==T1_CINEMA_ID||!error&&result?.ok)return;
+      toast(result?.error==='MEDITATION_OCCUPIED'?'Bồ đoàn đã có người.':'Chưa thể ngồi thiền ở vị trí này.');
+    });
+    world.focusControls();return true;
+  }
   if(context.action==='icuSupplyOpen'||context.action==='icuSupplyClose'){
     if(!key||key==='E')requestIcu('supply',{id:context.id,index:context.index});
     return true;
@@ -2596,21 +3036,27 @@ $('returnEventChair').onclick=()=>{
 };
 const touchPostureLabels={prone:'Nằm sấp',chest:'Ôm ngực',floor:'Ngồi trên sàn'};
 function readTouchState(context=contextualAction(),keys){
-  const postures=CINEMA_ROOM_IDS.includes(currentRoom)&&!world.icu?.patient(playerId)&&!world.doorActor(world.local);
   const local=world.local?.userData;
+  const postures=CINEMA_ROOM_IDS.includes(currentRoom)&&!local?.meditation&&!world.icu?.patient(playerId)&&!world.doorActor(world.local);
   const postureExit=postureExitState(),contextLabel=contextualLabels[context?.action];
+  if(local?.meditation){
+    const idle=meditationPhase(local.meditation,world.postureTime())==='idle';
+    const interact=contextLabel?.[2]==='E'?{label:contextLabel[0],plain:true}:null;
+    const exit=idle?{label:'Đứng dậy',plain:true}:contextLabel?.[2]==='Q'?{label:contextLabel[0],plain:true}:null;
+    return {interact,exit,postures:false,first:world.cameraMode==='first',jump:false,hideInactive:true};
+  }
   const modifier=key=>postures&&postureShortcut('Key'+key,keys?.ShiftLeft,keys?.ControlLeft);
   const modifiedE=modifier('E'),modifiedQ=modifier('Q');
   let interact=null,exit=null;
   if(modifiedE)interact={label:touchPostureLabels[modifiedE]};
-  else if(contextLabel&&contextLabel[2]!=='Q'&&context.action!=='exit')interact={label:contextLabel[0]};
+  else if(contextLabel&&contextLabel[2]!=='Q'&&context.action!=='exit')interact={label:contextLabel[0],plain:context.action==='meditationSit'};
   else if(currentRoom==='plaza'&&world.nearTicket())interact={label:'Quầy vé'};
   if(modifiedQ)exit={label:touchPostureLabels[modifiedQ]};
   else if(postureExit)exit={label:postureExit.stand?'Đứng dậy':'Dừng ôm ngực',disabled:postureExit.disabled};
   else if(context?.action==='exit')exit={label:'Rời xe lăn'};
   else if(world.localSeat||world.localBench||world.seatAction)exit={label:'Đứng dậy'};
   else if(contextLabel?.[2]==='Q')exit={label:contextLabel[0]};
-  return {interact,exit,postures,first:world.cameraMode==='first',
+  return {interact,exit,hideInactive:true,prostration:hasProstrationTarget(),postures,first:world.cameraMode==='first',
     jump:!!local&&!local.seated&&!local.wheelchairId&&!world.seatAction&&!world.blocksStandingMovement()&&!ownedOxygen()};
 }
 const touchControls=mountMobileControls($('touchControls'),world,{
@@ -2624,9 +3070,13 @@ const touchControls=mountMobileControls($('touchControls'),world,{
     if(command==='interact'||command==='exit'){
       const key=command==='interact'?'E':'Q',keys=world.touchKeys;
       const action=postureShortcut('Key'+key,keys?.ShiftLeft,keys?.ControlLeft);
-      if(action)requestAction(action);
+      if(action){
+        if(keys?.ShiftLeft)world.sprintSuppressed=true;
+        requestAction(action);
+      }
       else performGameInteraction(key);
-    }else if(command==='jump')world.requestJump();
+    }else if(command==='prostration')performGameInteraction('R');
+    else if(command==='jump')world.requestJump();
     else if(command==='zoomIn'||command==='zoomOut')world.zoom(command==='zoomIn'?1:-1);
     touchControls.refresh();
   }
@@ -2635,18 +3085,30 @@ $('plazaTouchCamera').onclick=event=>{
   event.currentTarget.setAttribute('aria-pressed',String(world.toggleCameraMode()));
   refreshCameraButtons();touchControls.refresh();
 };
-socket.on('disconnect',()=>{touchControls.cancel();touchControls.refresh();});
+socket.on('disconnect',()=>{world.cancelTapNavigation();touchControls.cancel();touchControls.refresh();});
 world.onTouchCameraChanged=refreshCameraButtons;
+const meditationTimer=$('meditationTimer'),meditationArc=$('meditationArc');
+world.onMeditationAudioFrame=updateMeditationAudio;
+world.onWoodenFishVolume=()=>meditationAudioActive&&!volumeMuted?volumeLevel/100:0;
+world.onMeditationFrame=frame=>{
+  const active=frame?.phase==='active';
+  if(meditationTimer.hidden===active)meditationTimer.hidden=!active;
+  if(active)meditationArc.setAttribute('stroke-dashoffset',String(1-frame.remaining));
+};
 setInterval(()=>{
   $('ticketCard').classList.toggle('nearby',currentRoom==='plaza'&&world.nearTicket());
   refreshOxygenControls();
   refreshIcuUi();
   const postureExit=postureExitState(),postureButton=$('postureExit');
-  $('postureControls').classList.toggle('hidden',!postureExit);
-  postureButton.disabled=!!postureExit?.disabled;
-  postureButton.querySelector('span').textContent=postureExit?.stand?'Đứng dậy':'Dừng ôm ngực';
-  postureButton.querySelector('use').setAttribute('href',postureExit?.stand?'#action-stand':'#action-chest');
+  const seated=world.local?.userData.meditation;
+  const meditationIdle=seated&&meditationPhase(seated,world.postureTime())==='idle';
+  $('postureControls').classList.toggle('hidden',seated?!meditationIdle:!postureExit);
+  postureButton.disabled=Boolean(!meditationIdle&&postureExit?.disabled);
+  const standing=meditationIdle||postureExit?.stand;
+  postureButton.querySelector('span').textContent=standing?'Đứng dậy':'Dừng ôm ngực';
+  postureButton.querySelector('use').setAttribute('href',standing?'#action-stand':'#action-chest');
   const context=contextualAction();
+  $('prostrationPrompt').classList.toggle('hidden',!hasProstrationTarget());
   refreshContextPrompt(context);
   touchControls.refresh(context);
   const returnable=ownedChair(null,context?.id)??ownedChair();
