@@ -219,5 +219,28 @@
       }
     }
   },
-  "chairAllocations": []
+  "chairAllocations": [],
+  "missions": {
+    "google_113751766532566340795": {
+      "totalXp": 10,
+      "highestRewardedLevel": 1,
+      "unlocked": [],
+      "claimed": [],
+      "day": {
+        "key": "2026-12-08",
+        "progress": {
+          "login": 1,
+          "cinema": 1,
+          "attendance": 273879,
+          "seat": 1
+        },
+        "xp": 10,
+        "bonus": false,
+        "chatIds": []
+      }
+    }
+  },
+  "t1Invitations": {
+    "dd812169844a187618d69bc4e1e3ee6c41b56b6e2e13d2f716bb89f4077c836a": 1797319132155
+  }
 }

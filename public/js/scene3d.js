@@ -3,9 +3,9 @@ import {mergeGeometries} from '/vendor-addons/utils/BufferGeometryUtils.js';
 import {makeTowerScreenCabinet} from './tower-screen.js?v=3';
 import {makePlazaSkyline} from './plaza-skyline.js?v=20261204-01';
 import {drawPlazaTicketBoard,TICKET_BOARD_WIDTH,TICKET_BOARD_HEIGHT,TICKET_BOARD_WORLD_WIDTH,TICKET_BOARD_WORLD_HEIGHT} from './plaza-ticket.js?v=20261204-02';
-import {PLAZA_TICKET_Z,PLAZA_TICKET_HALF_WIDTH} from './shared.js?v=20261204-03';
+import {PLAZA_TICKET_Z,PLAZA_TICKET_HALF_WIDTH} from './shared.js?v=20261208-02';
 import {TowerFaceVideo} from './tower-video.js?v=20261203-03';
-import {OUTDOOR_BAR_STOOL_TOP,OUTDOOR_BAR_STOOL_RADIUS,OUTDOOR_BAR_AWNING_Y,seatInteractionDistance,DIRECTION_KEYS,movementInput} from './shared.js?v=20261204-03';
+import {OUTDOOR_BAR_STOOL_TOP,OUTDOOR_BAR_STOOL_RADIUS,OUTDOOR_BAR_AWNING_Y,seatInteractionDistance,DIRECTION_KEYS,movementInput} from './shared.js?v=20261208-02';
 import { CSS3DObject, CSS3DRenderer } from '/vendor-addons/renderers/CSS3DRenderer.js';
 import {SVGLoader} from '/vendor-addons/loaders/SVGLoader.js';
 import {ACTION_DURATIONS,UPPER_ARM,FOREARM,sampleAvatarAction,resetArmJoints,applyAvatarAction,solveTwoBone,isSeatedGesture,entersSeatActionSpace} from './avatar-actions.js?v=20261130-01';
@@ -27,13 +27,13 @@ import {T1_DOORS,T1_INNER_WALL,T1_WALL_BAYS,T1_WALL_THICKNESS,initialT1DoorState
 import {MEDITATION_ROOM,MEDITATION_ENTRY,MEDITATION_STEP_X,MEDITATION_SHOE_LINE,MEDITATION_FISH,inMeditation,meditationGround,
   meditationOccupantBlocked,meditationFootwearReady,meditationAudioInside,isMeditationCinemaPreset} from './meditation-layout.js?v=20261207-04';
 import {addMeditationRoom} from './meditation-view.js?v=20261207-07';
-import {createSceneTouch,planTapRoute,WALK_SPEED,RUN_SPEED,TAP_RUN_DISTANCE} from './scene-touch.js?v=20261207-07';
+import {createSceneTouch,joystickMovement,planTapRoute,WALK_SPEED,RUN_SPEED,TAP_RUN_DISTANCE} from './scene-touch.js?v=20261208-02';
 import {sampleMeditation} from './meditation-session.js?v=20261207-04';
 import {dropMeditationShoes,clearMeditationShoes,updateMeditationFootwear} from './meditation-footwear.js?v=20261207-04';
 import {poseMeditation} from './meditation-pose.js?v=20261207-04';
 import {WoodenFishAudio} from './meditation-mokugyo.js?v=20261207-04';
 import {MEDITATION_WALL_WOOD,woodGrain} from './meditation-surfaces.js?v=20261207-04';
-import {cinemaFloorHeight,cinemaTreadStart,seatPosition,rowJUnitId,rowJSeatIds,seatApproachPosition,seatSittingPosition,indoorAisleCenters,outdoorAisleCenters,roomSpawnPosition,SEAT_IDS,GATHERING_BOUNDS,GATHERING_STAGE,GATHERING_PEDESTAL,GATHERING_SEAT_IDS,GATHERING_TABLE_X,GATHERING_TABLE_HALF_WIDTH,GATHERING_TABLE_HALF_DEPTH,gatheringBlocked,gatheringFloorHeight,CINEMA_SCREEN_Z,CINEMA_SCREEN_WIDTH,CINEMA_SCREEN_HEIGHT,CINEMA_SCREEN_BOTTOM,CINEMA_STAGE_TOP,CINEMA_STAGE_BACK_OFFSET,CINEMA_STAGE_FRONT_Z,SEAT_FOOTREST_DEPTH,INDOOR_SEAT_FRONT_OFFSET,OUTDOOR_SEAT_FRONT_OFFSET,INDOOR_WALL_INNER_X,INDOOR_ROOM_WALL_X,INDOOR_SEAT_WIDTH,INDOOR_ROW_J_UNIT_WIDTH,INDOOR_ROW_J_REAR_OFFSET,INDOOR_REAR_WALL_Z,OUTDOOR_SCREEN_Z,OUTDOOR_WALK_ROCKS,outdoorRockRim,outdoorGroundHeight,isOutdoorRockBlocked,isOutdoorRailBlocked,OUTDOOR_FLOOR_WIDTH,OUTDOOR_FLOOR_HALF_WIDTH,OUTDOOR_SEATING_ROW_WIDTH,OUTDOOR_SCREEN_TO_STAGE_CLEARANCE,OUTDOOR_STAGE_TOP,OUTDOOR_STAGE_BACK_Z,OUTDOOR_STAGE_FRONT_Z,OUTDOOR_DECK_START,OUTDOOR_DECK_END,OUTDOOR_REAR_AISLE_WIDTH,OUTDOOR_REAR_AISLE_START_Z,OUTDOOR_REAR_RAIL_Z,OUTDOOR_BAR_STOOL_IDS,OUTDOOR_BAR_CLEARANCE,OUTDOOR_BAR_GATE_HALF_WIDTH,OUTDOOR_WORLD_MIN_X,OUTDOOR_BAR_CENTER_X,OUTDOOR_BAR_COUNTER_CENTER_X,OUTDOOR_BAR_MENU_CENTER_X,OUTDOOR_BAR_MENU_CENTER_Z,OUTDOOR_BAR_FOOTPRINT_X,OUTDOOR_BAR_CENTER_Z,OUTDOOR_BAR_DEPTH_X,OUTDOOR_BAR_LENGTH_Z,OUTDOOR_ROW_J_Z,OUTDOOR_SEAT_WIDTH,OUTDOOR_ROW_J_SEAT_WIDTH,OUTDOOR_ROW_J_UNIT_WIDTH,OUTDOOR_SEAT_EDGE_X,OUTDOOR_ROW_J_EDGE_X,OUTDOOR_ROW_J_OUTER_SEAT_X,OUTDOOR_ROW_SEAT_PITCH,OUTDOOR_SECTION_AISLE_WIDTH,OUTDOOR_SIDE_AISLE_WIDTH,PLAZA_CHARACTER_HEIGHT,walkVector,viewRelativeHeading,shortestAngleDelta,firstPersonMovement,footrestAmount,footrestBlocks,FOOTREST_TRAVEL,FOOTREST_DURATION,findWalkPath,unpackDepthRGBA,screenFragmentVisible,PLAZA_GRID_UNIT,PLAZA_INTERACTIVE_HALF,PLAZA_FRONT_BOUNDARY,PLAZA_SIDE_WALL_REAR_Z,PLAZA_SIDE_WALL_FRONT_Z,PLAZA_BENCH_WIDTH,PLAZA_BENCH_DEPTH,PLAZA_BENCH_SEAT_Y,plazaBenchPosition,plazaBenchLocation,plazaPlanterLocation,plazaFurnitureBlocked,PLAZA_LAMP_X,PLAZA_LAMP_Z,PLAZA_BENCH_COUNT_PER_SIDE,PLAZA_BUILDING_WIDTH,PLAZA_BUILDING_INNER_X,PLAZA_BUILDING_CENTER_X,PLAZA_REAR_WALL_HEIGHT,PLAZA_SCREEN_CLEARANCE,PLAZA_STREET_LAMP_HEIGHT,PLAZA_TOWER_SCREEN_WIDTH,PLAZA_TOWER_SCREEN_HEIGHT,PLAZA_SIGN_CENTER_X,PLAZA_SIGN_WIDTH,PLAZA_REAR_WALL_Z,PLAZA_REAR_WALK_LIMIT,PLAZA_REAR_WALL_SIGN_TEXT} from './shared.js?v=20261204-03';
+import {cinemaFloorHeight,cinemaTreadStart,seatPosition,rowJUnitId,rowJSeatIds,seatApproachPosition,seatSittingPosition,indoorAisleCenters,outdoorAisleCenters,roomSpawnPosition,SEAT_IDS,GATHERING_BOUNDS,GATHERING_STAGE,GATHERING_PEDESTAL,GATHERING_SEAT_IDS,GATHERING_TABLE_X,GATHERING_TABLE_HALF_WIDTH,GATHERING_TABLE_HALF_DEPTH,gatheringBlocked,gatheringFloorHeight,CINEMA_SCREEN_Z,CINEMA_SCREEN_WIDTH,CINEMA_SCREEN_HEIGHT,CINEMA_SCREEN_BOTTOM,CINEMA_STAGE_TOP,CINEMA_STAGE_BACK_OFFSET,CINEMA_STAGE_FRONT_Z,SEAT_FOOTREST_DEPTH,INDOOR_SEAT_FRONT_OFFSET,OUTDOOR_SEAT_FRONT_OFFSET,INDOOR_WALL_INNER_X,INDOOR_ROOM_WALL_X,INDOOR_SEAT_WIDTH,INDOOR_ROW_J_UNIT_WIDTH,INDOOR_ROW_J_REAR_OFFSET,INDOOR_REAR_WALL_Z,OUTDOOR_SCREEN_Z,OUTDOOR_WALK_ROCKS,outdoorRockRim,outdoorGroundHeight,isOutdoorRockBlocked,isOutdoorRailBlocked,OUTDOOR_FLOOR_WIDTH,OUTDOOR_FLOOR_HALF_WIDTH,OUTDOOR_SEATING_ROW_WIDTH,OUTDOOR_SCREEN_TO_STAGE_CLEARANCE,OUTDOOR_STAGE_TOP,OUTDOOR_STAGE_BACK_Z,OUTDOOR_STAGE_FRONT_Z,OUTDOOR_DECK_START,OUTDOOR_DECK_END,OUTDOOR_REAR_AISLE_WIDTH,OUTDOOR_REAR_AISLE_START_Z,OUTDOOR_REAR_RAIL_Z,OUTDOOR_BAR_STOOL_IDS,OUTDOOR_BAR_CLEARANCE,OUTDOOR_BAR_GATE_HALF_WIDTH,OUTDOOR_WORLD_MIN_X,OUTDOOR_BAR_CENTER_X,OUTDOOR_BAR_COUNTER_CENTER_X,OUTDOOR_BAR_MENU_CENTER_X,OUTDOOR_BAR_MENU_CENTER_Z,OUTDOOR_BAR_FOOTPRINT_X,OUTDOOR_BAR_CENTER_Z,OUTDOOR_BAR_DEPTH_X,OUTDOOR_BAR_LENGTH_Z,OUTDOOR_ROW_J_Z,OUTDOOR_SEAT_WIDTH,OUTDOOR_ROW_J_SEAT_WIDTH,OUTDOOR_ROW_J_UNIT_WIDTH,OUTDOOR_SEAT_EDGE_X,OUTDOOR_ROW_J_EDGE_X,OUTDOOR_ROW_J_OUTER_SEAT_X,OUTDOOR_ROW_SEAT_PITCH,OUTDOOR_SECTION_AISLE_WIDTH,OUTDOOR_SIDE_AISLE_WIDTH,PLAZA_CHARACTER_HEIGHT,walkVector,viewRelativeHeading,shortestAngleDelta,firstPersonMovement,footrestAmount,footrestBlocks,FOOTREST_TRAVEL,FOOTREST_DURATION,findWalkPath,unpackDepthRGBA,screenFragmentVisible,PLAZA_GRID_UNIT,PLAZA_INTERACTIVE_HALF,PLAZA_FRONT_BOUNDARY,PLAZA_SIDE_WALL_REAR_Z,PLAZA_SIDE_WALL_FRONT_Z,PLAZA_BENCH_WIDTH,PLAZA_BENCH_DEPTH,PLAZA_BENCH_SEAT_Y,plazaBenchPosition,plazaBenchLocation,plazaPlanterLocation,plazaFurnitureBlocked,PLAZA_LAMP_X,PLAZA_LAMP_Z,PLAZA_BENCH_COUNT_PER_SIDE,PLAZA_BUILDING_WIDTH,PLAZA_BUILDING_INNER_X,PLAZA_BUILDING_CENTER_X,PLAZA_REAR_WALL_HEIGHT,PLAZA_SCREEN_CLEARANCE,PLAZA_STREET_LAMP_HEIGHT,PLAZA_TOWER_SCREEN_WIDTH,PLAZA_TOWER_SCREEN_HEIGHT,PLAZA_SIGN_CENTER_X,PLAZA_SIGN_WIDTH,PLAZA_REAR_WALL_Z,PLAZA_REAR_WALK_LIMIT,PLAZA_REAR_WALL_SIGN_TEXT} from './shared.js?v=20261208-02';
 
 function roundedBoxGeometry(width,height,depth,radius=.07,segments=6){
   const geometry=new THREE.BoxGeometry(width,height,depth,segments,segments,segments),p=geometry.attributes.position,half=[width/2,height/2,depth/2],core=half.map(v=>Math.max(0,v-radius));
@@ -477,7 +477,7 @@ function t1LogoGeometry(displayWidth, thickness) {
 }
 
 export class World3D {
-  constructor(container,onSeat,onTicket) {
+  constructor(container,onSeat,onTicket,{suspended=false}={}) {
     this.displayFont = getComputedStyle(document.documentElement).getPropertyValue('--display-font').trim();
     this.container=container;this.onSeat=onSeat;this.onTicket=onTicket;
     this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));this.renderer.setSize(innerWidth,innerHeight);this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.outputColorSpace=THREE.SRGBColorSpace;container.appendChild(this.renderer.domElement);this.cssRenderer=new CSS3DRenderer();this.cssRenderer.domElement.className='three-css3d-renderer';this.cssRenderer.setSize(innerWidth,innerHeight);Object.assign(this.cssRenderer.domElement.style,{position:'absolute',inset:'0',overflow:'hidden',pointerEvents:'none'});container.appendChild(this.cssRenderer.domElement);this.cssScene=new THREE.Scene();this.cinemaSurface=document.getElementById('cinemaVideoSurface');this.cinemaSurfaceObject=null;this.occlusionDepthMaterial=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide});this.occlusionDepthTarget=null;this.occlusionBufferSize=new THREE.Vector2();this.occlusionReadback=new Uint8Array(0);this.occlusionMaskSize={width:160,height:90};this.occlusionUpdateAt=0;
@@ -486,13 +486,15 @@ export class World3D {
     this.clock=new THREE.Clock();this.keys={};this.keyOrder={};this.keyHeading={};this.towerApiLoader=null;this.sTurnRequested=false;this.turnAround=null;this.pointer={down:false,x:0,y:0,yaw:0,pitch:.2};this.cameraDistance=9;this.cameraDistanceLimit=9;this.cameraMode='third';this.cameraOrbitEnabled=true;this.cameraTargetBias=new THREE.Vector3();this.cameraDistanceTarget=9;this.local=null;this.remote=new Map();this.seats=[];this.mode='plaza';this.ticket=null;this.localSeat=null;this.localBench=null;this.benches=[];this.preview=null;this.cameraObstacles=[];this.cameraProxyGeometry=new THREE.BoxGeometry(.82,1.55,.98);this.cameraProxyMaterial=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:THREE.DoubleSide});this.solidColliders=[];this.cameraRay=new THREE.Raycaster();this.cameraCheckAt=0;this.seatPath=null;
     this.eventChairs=new Map();
     this.renderer.localClippingEnabled=true;
-    this.makeLights();this.makePlaza();this.animate=this.animate.bind(this);this.lastMove=0;this.frame=requestAnimationFrame(this.animate);
+    this.makeLights();this.animate=this.animate.bind(this);this.lastMove=0;
+    if(suspended)this.clearWorld();else this.makePlaza();
+    this.setSuspended(suspended);
     this.renderer.domElement.tabIndex=0;this.renderer.domElement.setAttribute('aria-label','Cinema 3D');this.renderer.domElement.style.outline='none';
     addEventListener('resize',()=>this.resize());
     const movementKeys=new Set([...DIRECTION_KEYS,'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight','Space']);
     this.sceneTouch=createSceneTouch({allowed:()=>this.touchInputAllowed?.(),move:input=>this.setTouchStick(input),
       look:(x,y)=>this.dragTouchLook(x,y),
-      zoom:delta=>{if(!this.spotlightPick)this.zoom(delta);},tap:event=>this.tapScene(event)});
+      zoom:delta=>this.zoom(delta,{touch:true}),tap:event=>this.tapScene(event)});
     addEventListener('keydown',e=>{
       if(e.defaultPrevented||this.gameplayKeyboardBlocked?.(e)||this.renderer.domElement.closest('[inert]')||
         !movementKeys.has(e.code)||e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
@@ -522,7 +524,7 @@ export class World3D {
       if(e.dismissedGameplayPanel){this.ignoreTouchClickUntil=performance.now()+750;return;}
       if(e.pointerType==='touch'){
         this.ignoreTouchClickUntil=performance.now()+750;
-        this.sceneTouch.start(e,Boolean(this.touchKeys));
+        this.sceneTouch.start(e,this.touchButtonPressed?.());
         return;
       }
       this.ignoreTouchClickUntil=0;
@@ -550,7 +552,7 @@ export class World3D {
       this.sceneTouch.finish(e,tap);
     };
     onSceneInput('pointerup',e=>finishPointer(e,true));
-    onSceneInput('pointercancel',e=>e.pointerType==='touch'?this.cancelTouchCamera():finishPointer(e,false));
+    onSceneInput('pointercancel',e=>finishPointer(e,false));
     onSceneInput('lostpointercapture',e=>finishPointer(e,false));
     onSceneInput('wheel',e=>{if(this.cameraMode==='first')return;e.preventDefault();this.zoom(-Math.sign(e.deltaY));},{passive:false});
     onSceneInput('click',e=>{
@@ -561,6 +563,12 @@ export class World3D {
       if(!e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])'))return;
       this.clearKeyboardInput();this.cancelTapNavigation();this.cancelTouchCamera();
     });
+  }
+  setSuspended(suspended){
+    if(this.suspended===suspended)return;
+    this.suspended=suspended;
+    if(suspended){cancelAnimationFrame(this.frame);this.resetControls();}
+    else{this.clock.start();this.frame=requestAnimationFrame(this.animate);}
   }
   rotateCamera(dx,dy){
     this.pointer.yaw-=dx*.005;
@@ -590,19 +598,13 @@ export class World3D {
     this.seatPath=null;
     this.onJump?.();
   }
-  setTouchKeys(keys){
-    if(this.touchKeys?.ShiftLeft&&!keys?.ShiftLeft)this.sprintSuppressed=false;
-    this.touchKeys=keys;
-    if(keys)this.sceneTouch.share();
-    if(keys&&DIRECTION_KEYS.some(code=>keys[code]))this.cancelTapNavigation();
-  }
   cancelTouchCamera(){
     this.sceneTouch?.clear();
   }
   setTouchStick(input){
-    if(input?.moving)this.cancelTapNavigation();
+    if(input)this.cancelTapNavigation();
     this.touchStick=input?.moving?input:null;
-    this.onTouchStick?.(input&&{...input,fast:input.fast&&this.canTouchSprint()});
+    this.onTouchStick?.(input&&{...input,fast:input.fast&&this.canTouchSprint()&&!this.sprintSuppressed});
   }
   cancelTapNavigation(){
     if(this.seatPath?.tap)this.seatPath=null;
@@ -1374,7 +1376,6 @@ export class World3D {
     // S can back out of a narrow space where there is no room for the
     // whole prone body to turn through a half-circle.
     const sNewest=this.touchStick?this.touchStick.y>0&&Math.abs(this.touchStick.x)<this.touchStick.y*.4:
-      this.touchKeys?this.touchKeys.KeyS&&!this.touchKeys.KeyW&&!this.touchKeys.KeyA&&!this.touchKeys.KeyD:
       this.keys.KeyS&&DIRECTION_KEYS.every(key=>!this.keys[key]||this.keyOrder[key]<=this.keyOrder.KeyS);
     const backward=input&&sNewest&&Math.abs(shortestAngleDelta(heading,input.heading))>Math.PI*.60;
     const desired=input?input.heading+(backward?Math.PI:0):heading;
@@ -1402,33 +1403,30 @@ export class World3D {
   getMovementInput(){
     const facing=this.local?.userData.rotation??this.local?.rotation.y??0;
     const first=this.cameraMode==='first'&&!this.local?.userData.wheelchairId&&postureTarget(this.local?.userData.posture)!=='prone';
-    const keys=this.touchKeys??this.keys;
     let movement;
-    if(first||this.touchStick||this.touchKeys){
-      const yaw=first?this.firstPersonHeading??(this.local?.rotation.y??0)+(this.cameraYaw??this.pointer.yaw):
+    if(this.touchStick){
+      const yaw=this.cameraMode==='first'?this.firstPersonHeading??(this.local?.rotation.y??0)+(this.cameraYaw??this.pointer.yaw):
         this.movementHeadingForKey('KeyW')??facing;
-      if(this.touchStick){
-        const {x,y,fast}=this.touchStick;
-        movement={heading:yaw+Math.atan2(x,-y),facing:first?yaw:undefined,cameraRelative:true,fast:fast&&this.canTouchSprint()};
-      }else{
-        movement=firstPersonMovement(keys,yaw);
-        if(movement&&!first)delete movement.facing;
-      }
+      movement=joystickMovement(this.touchStick,yaw,first,this.canTouchSprint());
+    }else if(first){
+      const yaw=this.firstPersonHeading??(this.local?.rotation.y??0)+(this.cameraYaw??this.pointer.yaw);
+      movement=firstPersonMovement(this.keys,yaw);
     }else movement=movementInput(this.keys,this.keyOrder,key=>this.keyHeading[key]??this.movementHeadingForKey(key),facing);
     if(movement&&this.sprintSuppressed)movement.fast=false;
     return movement;
   }
   canTouchSprint(){
     const u=this.local?.userData;
-    return Boolean(u&&!u.seated&&!u.wheelchairId&&!u.chest?.active&&!this.localSeat&&!this.localBench&&!this.seatAction&&
-      !this.blocksStandingMovement()&&!u.action&&!this.oxygen?.owned(u.id));
+    if(!u||this.blocksStandingMovement())return false;
+    return Boolean(u.wheelchairId||!u.seated&&!u.chest?.active&&!this.localSeat&&!this.localBench&&!this.seatAction&&
+      !u.action&&!this.oxygen?.owned(u.id));
   }
   focusControls(){this.renderer.domElement.focus({preventScroll:true});}
   resetControls(){
     this.firstPersonHeading=undefined;this.firstPersonOrbitYaw=undefined;
     this.clearKeyboardInput();
     this.seatPath=null;this.sTurnRequested=false;this.turnAround=null;this.pointer.down=false;
-    this.touchKeys=null;this.cancelTouchCamera();this.onControlsReset?.();
+    this.cancelTouchCamera();this.onControlsReset?.();
   }
   setInitialRoomCamera(spawn,{yaw=-.45,pitch=.42,distance=28,mode='wide'}={}){this.cameraMode=mode;this.cameraPresetName=mode;this.cameraOrbitEnabled=mode==='third';this.cameraPresetTarget=null;this.camera.fov=60;this.camera.updateProjectionMatrix();this.pointer.yaw=yaw;this.pointer.pitch=pitch;this.cameraYaw=yaw;this.cameraPitch=pitch;this.cameraDistance=distance;this.cameraDistanceTarget=distance;this.cameraDistanceLimit=this.mode==='plaza'?PLAZA_MAX_CAMERA_DISTANCE:distance;this.cameraTargetBias.set(0,0,0);const focus=new THREE.Vector3(spawn.x,spawn.y+1.05,spawn.z),horizontal=distance*Math.cos(pitch),offset=new THREE.Vector3(-Math.sin(yaw)*horizontal,Math.sin(pitch)*distance,Math.cos(yaw)*horizontal);this.camera.position.copy(focus).add(offset);this.camera.lookAt(focus);}
   makePlaza(){this.roomId='plaza';this.mode='plaza';this.clearWorld();this.plazaTouchLook=null;this.boxGeometryCache=new Map();this.scene.background=new THREE.Color('#274967');this.scene.fog=new THREE.Fog('#274967',35,100);
@@ -3652,15 +3650,44 @@ export class World3D {
       headYaw:looking?THREE.MathUtils.clamp(shortestAngleDelta(yaw,view),-.85,.85):0,
       headPitch:looking?THREE.MathUtils.clamp(this.cameraPitch??0,-.48,.60):0};
   }
-  zoom(direction){
-    if(this.cameraMode==='first'||!direction)return;
+  zoom(direction,{touch=false}={}){
+    if(!direction||touch&&this.spotlightPick)return;
+    const gathering=this.mode==='gathering',min=gathering?1.5:MIN_ORBIT_DISTANCE;
+    if(this.cameraMode==='first'){
+      if(touch&&direction<0&&this.local)this.setTouchZoomView(false,min);
+      return;
+    }
     if(this.cameraMode==='wide'){
-      this.wideFov=THREE.MathUtils.clamp((this.wideFov||90)-direction*1.5,28,110);
+      const fov=THREE.MathUtils.clamp((this.touchWideFovTarget??this.wideFov)-direction*1.5,28,110);
+      if(touch){this.touchWideFovTarget=fov;return;}
+      this.touchWideFovTarget=null;this.wideFov=fov;
       this.applyWideCameraFov();return;
     }
-    const gathering=this.mode==='gathering',min=gathering?1.5:MIN_ORBIT_DISTANCE;
     const max=this.mode==='plaza'?PLAZA_MAX_CAMERA_DISTANCE:gathering?GATHERING_MAX_CAMERA_DISTANCE:17;
-    this.cameraDistanceTarget=THREE.MathUtils.clamp((this.cameraDistanceTarget||this.cameraDistance)-direction*.8,min,max);
+    const distance=this.cameraDistanceTarget||this.cameraDistance;
+    if(touch&&direction>0&&this.local&&this.cameraOrbitEnabled&&distance<=min&&this.cameraDistance<=min+.15){
+      this.setTouchZoomView(true,.16);return;
+    }
+    this.cameraDistanceTarget=THREE.MathUtils.clamp(distance-direction*.8,min,max);
+  }
+  setTouchZoomView(first,distance){
+    const rotation=this.local.rotation.y;
+    const yaw=first?this.movementHeadingForKey('KeyW'):
+      this.firstPersonHeading??rotation+(this.cameraYaw??this.pointer.yaw);
+    const relative=shortestAngleDelta(rotation,yaw);
+    this.cameraMode=this.cameraPresetName=first?'first':'third';
+    this.cameraOrbitEnabled=true;
+    this.cameraPresetTarget=null;this.cameraTargetBias.set(0,0,0);
+    this.seatLookPending=false;this.seatLookYaw=first?relative:0;
+    this.firstPersonHeading=first?yaw:undefined;
+    this.cameraYaw=this.pointer.yaw=first?relative:Math.PI-yaw;
+    this.firstPersonOrbitYaw=this.pointer.yaw;
+    this.cameraPitch=this.pointer.pitch=-(this.cameraPitch??this.pointer.pitch);
+    this.cameraDistanceTarget=distance;
+    this.cameraDistanceLimit=first?distance:this.mode==='plaza'?PLAZA_MAX_CAMERA_DISTANCE:
+      this.mode==='gathering'?GATHERING_MAX_CAMERA_DISTANCE:17;
+    this.setLocalFirstPersonHidden(first);
+    this.onTouchCameraChanged?.();
   }
   setLocalFirstPersonHidden(hidden) {
     if (this.local) this.local.userData.viewDetails.visible = !hidden;
@@ -3736,7 +3763,7 @@ export class World3D {
 
   cameraPreset(name){
     if(this.roomId===T1_CINEMA_ID&&isMeditationCinemaPreset(name)&&meditationAudioInside(this.local?.position,true))return;
-    this.cancelTouchCamera();this.plazaTouchLook=null;
+    this.cancelTouchCamera();this.plazaTouchLook=null;this.touchWideFovTarget=null;
     const position=this.local?.position,inside=this.icu&&position&&inIcu(position.x,position.z);
     if(inside&&name==='screen'){this.focusIcuTv();return;}
     if(this.icu?.focus)this.icu.focus=null;
@@ -4236,11 +4263,20 @@ export class World3D {
   }
 
   animate(){this.frame=requestAnimationFrame(this.animate);const dt=Math.min(this.clock.getDelta(),.05),now=performance.now();
+    if(this.touchWideFovTarget!=null){
+      const target=this.touchWideFovTarget;
+      if(this.cameraMode==='wide'){
+        this.wideFov=THREE.MathUtils.damp(this.wideFov,target,10,dt);
+        if(Math.abs(this.wideFov-target)<.04)this.wideFov=target;
+        this.applyWideCameraFov();
+      }
+      if(this.cameraMode!=='wide'||this.wideFov===target)this.touchWideFovTarget=null;
+    }
     this.updateT1Doors(now);
     this.updateEventChairs(now,dt);
     const startX = this.local?.position.x, startZ = this.local?.position.z;
     if(this.local&&postureTarget(this.local.userData.posture)==="prone"&&!postureBusy(this.local.userData.posture,this.postureTime(now))&&oxygenCanMove(this.oxygen?.owned(this.local.userData.id)))this.moveProne(dt);
-    if(this.local&&!this.blocksStandingMovement()&&!this.localSeat&&!this.localBench&&!this.seatAction&&oxygenCanMove(this.oxygen?.owned(this.local.userData.id))&&!this.local.userData.wheelchairId&&!isT1Action(this.local.userData.action?.kind)){const movement=this.getMovementInput();let forward=0;const wasd=movement?.cameraRelative;if(wasd){if(movement.facing!==undefined)this.firstPersonHeading=movement.facing;this.sTurnRequested=false;this.turnAround=null;this.seatPath=null;this.local.userData.rotation=movement.facing??movement.heading;forward=1;}else if(this.sTurnRequested){this.interruptAvatarAction(this.local);const from=this.local.userData.rotation??this.local.rotation.y;this.turnAround={from,to:from+Math.PI,elapsed:0,duration:.42};this.sTurnRequested=false;this.seatPath=null;}if(!wasd&&this.turnAround){const turn=this.turnAround;turn.elapsed+=dt;const t=Math.min(1,turn.elapsed/turn.duration),eased=t*t*(3-2*t),angle=turn.from+shortestAngleDelta(turn.from,turn.to)*eased;this.local.userData.rotation=angle;this.local.rotation.y=angle;if(t>=1){this.local.userData.rotation=turn.to;this.local.rotation.y=turn.to;this.turnAround=null;}}else if(movement){this.local.userData.rotation=movement.facing??movement.heading;forward=1;}if(forward){this.seatPath=null;this.interruptAvatarAction(this.local);}if(this.seatPath){this.stepWalkPath(dt);}else if(!this.turnAround&&forward){const heading=this.local.userData.rotation??this.local.rotation.y,{x:dx,z:dz}=walkVector(movement.heading,forward);const speed=movement?.fast?RUN_SPEED:WALK_SPEED;this.moveWithCollision(dx*speed*dt,dz*speed*dt,dt);const outdoor=this.roomId==='outdoor',xb=this.mode==='plaza'?PLAZA_INTERACTIVE_HALF:this.mode==='gathering'?GATHERING_BOUNDS.maxX:outdoor?OUTDOOR_FLOOR_HALF_WIDTH:this.roomId===T1_CINEMA_ID?ICU_BOUNDS.maxX-.31:15,xMin=this.mode==='plaza'?-PLAZA_INTERACTIVE_HALF:outdoor?OUTDOOR_WORLD_MIN_X:this.roomId===T1_CINEMA_ID?MEDITATION_ROOM.minX+.31:-xb,zb=this.mode==='plaza'?PLAZA_FRONT_BOUNDARY:this.mode==='gathering'?GATHERING_BOUNDS.maxZ:outdoor?OUTDOOR_DECK_END:36;this.local.position.x=THREE.MathUtils.clamp(this.local.position.x,xMin,xb);this.local.position.z=THREE.MathUtils.clamp(this.local.position.z,this.mode==='plaza'?PLAZA_REAR_WALK_LIMIT:this.mode==='gathering'?GATHERING_BOUNDS.minZ:outdoor?-14:this.roomId===T1_CINEMA_ID?MEDITATION_ROOM.minZ+.31:-22,zb);if(this.mode!=='plaza')this.local.position.y=this.groundHeight(this.local.position.x,this.local.position.z);this.local.userData.rotation=heading;}if(this.mode!=='plaza'&&!this.localSeat)this.local.position.y=this.groundHeight(this.local.position.x,this.local.position.z);const jump=this.local.userData.action;
+    if(this.local&&!this.blocksStandingMovement()&&!this.localSeat&&!this.localBench&&!this.seatAction&&oxygenCanMove(this.oxygen?.owned(this.local.userData.id))&&!this.local.userData.wheelchairId&&!isT1Action(this.local.userData.action?.kind)){const movement=this.getMovementInput();let forward=0;const wasd=movement?.cameraRelative;if(wasd){if(movement.facing!==undefined)this.firstPersonHeading=movement.facing;this.sTurnRequested=false;this.turnAround=null;this.seatPath=null;this.local.userData.rotation=movement.facing??movement.heading;forward=1;}else if(this.sTurnRequested){this.interruptAvatarAction(this.local);const from=this.local.userData.rotation??this.local.rotation.y;this.turnAround={from,to:from+Math.PI,elapsed:0,duration:.42};this.sTurnRequested=false;this.seatPath=null;}if(!wasd&&this.turnAround){const turn=this.turnAround;turn.elapsed+=dt;const t=Math.min(1,turn.elapsed/turn.duration),eased=t*t*(3-2*t),angle=turn.from+shortestAngleDelta(turn.from,turn.to)*eased;this.local.userData.rotation=angle;this.local.rotation.y=angle;if(t>=1){this.local.userData.rotation=turn.to;this.local.rotation.y=turn.to;this.turnAround=null;}}else if(movement){this.local.userData.rotation=movement.facing??movement.heading;forward=1;}if(forward){this.seatPath=null;this.interruptAvatarAction(this.local);}if(this.seatPath){this.stepWalkPath(dt);}else if(!this.turnAround&&forward){const heading=this.local.userData.rotation??this.local.rotation.y,{x:dx,z:dz}=walkVector(movement.heading,forward);const speed=(movement?.fast?RUN_SPEED:WALK_SPEED)*(movement.strength??1);this.moveWithCollision(dx*speed*dt,dz*speed*dt,dt);const outdoor=this.roomId==='outdoor',xb=this.mode==='plaza'?PLAZA_INTERACTIVE_HALF:this.mode==='gathering'?GATHERING_BOUNDS.maxX:outdoor?OUTDOOR_FLOOR_HALF_WIDTH:this.roomId===T1_CINEMA_ID?ICU_BOUNDS.maxX-.31:15,xMin=this.mode==='plaza'?-PLAZA_INTERACTIVE_HALF:outdoor?OUTDOOR_WORLD_MIN_X:this.roomId===T1_CINEMA_ID?MEDITATION_ROOM.minX+.31:-xb,zb=this.mode==='plaza'?PLAZA_FRONT_BOUNDARY:this.mode==='gathering'?GATHERING_BOUNDS.maxZ:outdoor?OUTDOOR_DECK_END:36;this.local.position.x=THREE.MathUtils.clamp(this.local.position.x,xMin,xb);this.local.position.z=THREE.MathUtils.clamp(this.local.position.z,this.mode==='plaza'?PLAZA_REAR_WALK_LIMIT:this.mode==='gathering'?GATHERING_BOUNDS.minZ:outdoor?-14:this.roomId===T1_CINEMA_ID?MEDITATION_ROOM.minZ+.31:-22,zb);if(this.mode!=='plaza')this.local.position.y=this.groundHeight(this.local.position.x,this.local.position.z);this.local.userData.rotation=heading;}if(this.mode!=='plaza'&&!this.localSeat)this.local.position.y=this.groundHeight(this.local.position.x,this.local.position.z);const jump=this.local.userData.action;
       if(jump?.kind==='jumpControl'){
         const pose=sampleAvatarAction(jump.kind,Math.max(0,(now-jump.start)/1000));
         this.local.position.y=(this.mode==='plaza'?0:this.groundHeight(this.local.position.x,this.local.position.z))+(pose?.air??0);

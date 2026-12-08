@@ -2,39 +2,35 @@ const textEntry='input:not([type]),input:is([type="text"],[type="search"],[type=
 const gameplayKeys=new Set(['KeyW','KeyA','KeyS','KeyD','KeyE','KeyQ','KeyR','Space','Escape',
   'ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight','ControlLeft','ControlRight']);
 
-const paths={
-  minus:'M5 12h14',plus:'M5 12h14M12 5v14',shift:'M12 3 4 11h4v8h8v-8h4L12 3Z',
-  ctrl:'M9 13 5 9l4-4m6 0 4 4-4 4M12 13v6m-4 0h8'
-};
-const iconMarkup=(icon,path=false)=>path?'<path d="'+paths[icon]+'"/>':'<use href="#'+icon+'"/>';
+const zoomPaths={zoomIn:'M5 12h14M12 5v14',zoomOut:'M5 12h14'};
 
 export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,run}){
   function group(parent,name){
     const element=document.createElement('div');
     element.className=name;parent.append(element);return element;
   }
-  const left=group(root,'touch-left'),right=group(root,'touch-right');
+  const left=group(root,'touch-left');
   const equipment=group(left,'touch-equipment'),context=group(left,'touch-context');
-  const directions=group(left,'touch-directions'),zoom=group(right,'touch-zoom');
-  const main=group(right,'touch-main');
-  const stick=group(root,'touch-stick');
-  stick.hidden=true;stick.setAttribute('aria-hidden','true');
+  const movement=group(left,'touch-movement'),zoom=group(movement,'touch-zoom');
+  const stick=group(movement,'touch-stick');
+  stick.setAttribute('role','group');stick.setAttribute('aria-label','Joystick di chuyển');
+  stick.addEventListener('pointerdown',event=>{
+    if(event.pointerType==='touch'&&world.sceneTouch.startStick(event,stick.getBoundingClientRect()))event.preventDefault();
+  });
+  stick.addEventListener('pointermove',world.sceneTouch.updateStick);
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(type,world.sceneTouch.finishStick);
   world.onTouchStick=input=>{
-    stick.hidden=!input;
-    if(!input)return;
-    for(const [name,value] of Object.entries({left:input.left,top:input.top,size:input.radius*2,x:input.x,y:input.y})){
-      stick.style.setProperty('--stick-'+name,value+'px');
-    }
-    stick.toggleAttribute('data-fast',input.fast);
+    stick.style.setProperty('--stick-x',(input?.x??0)+'px');
+    stick.style.setProperty('--stick-y',(input?.y??0)+'px');
+    stick.toggleAttribute('data-fast',Boolean(input?.fast));
   };
   context.setAttribute('role','group');context.setAttribute('aria-label','Tương tác');
-  directions.setAttribute('role','group');directions.setAttribute('aria-label','Di chuyển');
   zoom.setAttribute('role','group');zoom.setAttribute('aria-label','Thu phóng camera');
   const equipped=['returnEventChair','oxygenControls'].map(id=>{
     const element=document.getElementById(id);
     return {element,parent:element.parentNode,next:element.nextSibling};
   });
-  const held=new Map(),taps=new Map(),keyButtons=new Map();
+  const taps=new Map();
   let active=false,refreshFrame=0,inputMode=null,lastTouch=-Infinity;
   const isPlaying=()=>active&&isAvailable()&&!isBlocked()&&!document.activeElement?.closest(textEntry)&&!document.hidden;
   const coarse=matchMedia('(any-pointer: coarse)'),fine=matchMedia('(any-pointer: fine)');
@@ -66,69 +62,30 @@ export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,
     },true);
   }
 
-  function button(parent,command,label,{icon,path=false,key,hold=false}={}){
+  function button(parent,command,label,key){
     const element=document.createElement('button');
     element.type='button';element.className='touch-button';element.dataset.touchCommand=command;
     element.title=label;element.setAttribute('aria-label',label);
     if(key)element.textContent=key;
-    if(icon)element.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+iconMarkup(icon,path)+'</svg>';
-    if(hold){
-      keyButtons.set(command,element);
-      element.addEventListener('pointerdown',event=>{
-        if(event.pointerType!=='touch'||!isPlaying()||element.disabled)return;
-        event.preventDefault();
-        held.set(event.pointerId,{command,element});
-        element.setPointerCapture(event.pointerId);
-        publish();
-      });
-      const release=event=>{
-        if(held.get(event.pointerId)?.element!==element)return;
-        held.delete(event.pointerId);publish();
-      };
-      for(const event of ['pointerup','pointercancel','lostpointercapture'])element.addEventListener(event,release);
-    }else{
-      bindTouchTap(element,()=>run(command));
-      element.onclick=()=>{if(isPlaying()&&!element.disabled)run(command);};
-    }
+    if(zoomPaths[command])element.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+zoomPaths[command]+'"/></svg>';
+    bindTouchTap(element,()=>run(command));
+    element.onclick=()=>{if(isPlaying()&&!element.disabled)run(command);};
     parent.append(element);return element;
   }
-  const ctxQ=button(context,'exit','Q · Đứng dậy hoặc rời tương tác',{key:'Q'});
-  const pray=button(context,'prostration','Quỳ lạy Phật',{key:'Quỳ lạy Phật'});
+  const ctxQ=button(context,'exit','Q · Đứng dậy hoặc rời tương tác','Q');
+  const pray=button(context,'prostration','Quỳ lạy Phật','Quỳ lạy Phật');
   pray.hidden=true;
   pray.setAttribute('data-context-label','');
-  const ctxE=button(context,'interact','E · Tương tác',{key:'E'});
-  for(const [key,label] of [['W','Đi tới'],['A','Sang trái'],['D','Sang phải'],['S','Lùi lại']]){
-    button(directions,'Key'+key,`${key} · ${label}`,{key,hold:true});
-  }
-  const away=button(zoom,'zoomOut','Zoom ra',{icon:'minus',path:true});
-  const near=button(zoom,'zoomIn','Zoom vào',{icon:'plus',path:true});
-  const jump=button(main,'jump','Space · Nhảy',{icon:'action-jump'});
-  const sprint=button(main,'ShiftLeft','Shift · Chạy hoặc kết hợp với Q hay E',{icon:'shift',path:true,hold:true});
-  const control=button(main,'ControlLeft','Ctrl · Kết hợp với E để ngồi sàn',{icon:'ctrl',path:true,hold:true});
+  const ctxE=button(context,'interact','E · Tương tác','E');
+  button(zoom,'zoomIn','Phóng to camera');
+  button(zoom,'zoomOut','Thu nhỏ camera');
   for(const id of ['returnEventChair','oxygenBreathing','oxygenReturn']){
     const element=document.getElementById(id);
     bindTouchTap(element,()=>element.click());
   }
-  sprint.setAttribute('aria-pressed','false');
-  control.setAttribute('aria-pressed','false');
   root.addEventListener('contextmenu',event=>event.preventDefault());
 
-  function publish(){
-    const keys=Object.fromEntries([...held.values()].map(({command})=>[command,true]));
-    world.setTouchKeys(held.size?keys:null);
-    for(const [command,element] of keyButtons){
-      element.toggleAttribute('data-held',!!keys[command]);
-      if(element.hasAttribute('aria-pressed'))element.setAttribute('aria-pressed',String(!!keys[command]));
-    }
-    queueRefresh();
-  }
-
   function cancel(){
-    const captures=[...held.entries()];
-    if(captures.length){
-      held.clear();publish();
-      for(const [id,{element}] of captures)if(element.hasPointerCapture(id))element.releasePointerCapture(id);
-    }
     const pressed=[...taps.entries()];taps.clear();
     for(const [id,element] of pressed){
       element.removeAttribute('data-touch-press');
@@ -144,6 +101,7 @@ export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,
     if(active===next)return;
     active=next;
     cancel();
+    if(active)world.clearKeyboardInput();
     document.body.classList.toggle('touch-input',active);
     for(const {element,parent,next:after} of equipped){
       if(active)equipment.append(element);
@@ -167,7 +125,7 @@ export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,
   }
 
   const docks=[...document.querySelectorAll('.cinema-bottom-bar,#plazaControls,#app .bottom-links,#restoreFunctions')];
-  const rail=document.getElementById('functionRail'),roomHeader=document.querySelector('.cinema-top');
+  const roomHeader=document.querySelector('.cinema-top');
   const seatStatus=document.querySelector('.cinema-bottom'),chat=document.getElementById('floatingChatMessages');
   const caption=document.getElementById('mediaCaption');
   function visible(element){
@@ -177,12 +135,10 @@ export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,
     if(!active)return;
     const bottomEdges=docks.filter(visible).map(element=>innerHeight-element.getBoundingClientRect().top);
     const bottom=Math.max(0,...bottomEdges);
-    const railClearance=visible(rail)?innerWidth-rail.getBoundingClientRect().left+6:0;
     root.style.setProperty('--touch-dock-bottom',Math.ceil(bottom)+'px');
-    root.style.setProperty('--touch-rail-clearance',Math.ceil(railClearance)+'px');
     if(visible(roomHeader))seatStatus.style.setProperty('--touch-seat-top',Math.ceil(roomHeader.getBoundingClientRect().bottom+7)+'px');
     if(!root.hidden){
-      const controlTop=Math.min(left.getBoundingClientRect().top,right.getBoundingClientRect().top);
+      const controlTop=left.getBoundingClientRect().top;
       const aboveControls=Math.ceil(innerHeight-controlTop+7)+'px';
       chat.style.setProperty('--touch-overlay-bottom',aboveControls);
       caption.style.setProperty('--touch-overlay-bottom',aboveControls);
@@ -196,13 +152,11 @@ export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,
       return;
     }
     if(root.hidden){root.hidden=false;fit();}
-    const state=readState(contextAction,world.touchKeys);
+    const state=readState(contextAction);
     labelContext(ctxE,'E','Tương tác',state.interact,state.hideInactive);
     labelContext(ctxQ,'Q','Đứng dậy hoặc rời tương tác',state.exit,state.hideInactive);
     pray.hidden=!state.prostration;
-    control.disabled=!state.postures;
-    jump.disabled=!state.jump;
-    away.disabled=near.disabled=state.first;
+    stick.toggleAttribute('data-fast',Boolean(world.touchStick?.fast&&world.canTouchSprint()&&!world.sprintSuppressed));
   }
 
   function selectInput(mode){
@@ -242,13 +196,17 @@ export function mountMobileControls(root,world,{isAvailable,isBlocked,readState,
   matchMedia('(orientation: portrait)').addEventListener('change',()=>{cancel();fit();queueRefresh();});
   coarse.addEventListener('change',()=>{if(!inputMode)setActive(prefersTouch());});
   const sizes=new ResizeObserver(fit);
-  for(const element of [...docks,rail,roomHeader,left,right])sizes.observe(element);
-  const display=new MutationObserver(()=>{fit();queueRefresh();});
+  for(const element of [...docks,roomHeader,left])sizes.observe(element);
+  const display=new MutationObserver(()=>{
+    if(root.closest('.functions-hidden'))cancel();
+    fit();queueRefresh();
+  });
   for(const element of document.querySelectorAll('dialog,.modal,#app,#cinemaPanel,#seatMap,#chatBox,#queueModal,#ownerPanel,#optionsPanel,#actionMenu,#cameraHelpPanel,#icuPanel,#icuBoardPanel')){
     display.observe(element,{attributes:true,attributeFilter:['class','open']});
   }
   setActive(prefersTouch());
   world.touchInputAllowed=isPlaying;
+  world.touchButtonPressed=()=>taps.size>0;
   world.onControlsReset=cancel;
   return {refresh,cancel};
 }

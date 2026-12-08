@@ -184,11 +184,12 @@ export function liveChatForMedia(messages=[],mediaId=''){const id=String(mediaId
 export function walkVector(heading,forward=0,side=0){return{x:Math.sin(heading)*forward+Math.cos(heading)*side,z:Math.cos(heading)*forward-Math.sin(heading)*side};}
 export function viewRelativeHeading(viewForward,code){const length=Math.hypot(viewForward?.x||0,viewForward?.z||0);if(length<1e-8)return null;const yaw=Math.atan2(viewForward.x,viewForward.z);return{KeyW:yaw,KeyS:yaw+Math.PI,KeyA:yaw+Math.PI/2,KeyD:yaw-Math.PI/2}[code]??null;}
 export const DIRECTION_KEYS=Object.freeze(['KeyW','KeyA','KeyS','KeyD']);
+export function viewMovementHeading(yaw,forward,side){return yaw+Math.atan2(side,forward);}
 export function firstPersonMovement(keys,yaw){
   const forward=Number(Boolean(keys.KeyW||keys.ArrowUp))-Number(Boolean(keys.KeyS||keys.ArrowDown));
   const side=Number(Boolean(keys.KeyA||keys.ArrowLeft))-Number(Boolean(keys.KeyD||keys.ArrowRight));
   if(!forward&&!side)return null;
-  return {heading:yaw+Math.atan2(side,forward),facing:yaw,cameraRelative:true,
+  return {heading:viewMovementHeading(yaw,forward,side),facing:yaw,cameraRelative:true,
     fast:Boolean((keys.ShiftLeft||keys.ShiftRight)&&!keys.ControlLeft&&!keys.ControlRight)};
 }
 export function movementInput(keys,keyOrder,cameraHeading,facing){

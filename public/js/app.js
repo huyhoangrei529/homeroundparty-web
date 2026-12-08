@@ -1,16 +1,16 @@
 import {attachDash} from './dash-player.js';
 import {loadVimeoPlayer} from './vimeo-player.js';
-import {World3D} from './scene3d.js?v=20261207-07';
+import {World3D} from './scene3d.js?v=20261208-02';
 import {meditationAudioInside,nearestMeditationCushion,meditationBlocked,meditationOccupantBlocked,
   MEDITATION_ENTRY,MEDITATION_STEP_X,isMeditationCinemaPreset,meditationFootwearReady,meditationWheelchairBlocked} from './meditation-layout.js?v=20261207-04';
 import {MeditationMusic} from './meditation-music.js?v=20261207-04';
 import {canRetrieveMeditationShoes} from './meditation-footwear.js?v=20261207-04';
 import {meditationPhase,findProstrationCushion} from './meditation-session.js?v=20261207-04';
-import {mountMobileControls} from './touch-controls.js?v=20261207-07';
+import {mountMobileControls} from './touch-controls.js?v=20261208-02';
 import {inIcu,ICU_CONDITIONS} from './t1-icu-layout.js';
 import {CHEST_FADE,POSTURE_ACTIONS,postureTarget,postureBusy} from './character-postures.js';
 import {oxygenBreathing,oxygenCanSit,oxygenNear} from './oxygen.js?v=4';
-import {isValidVideoId,shouldTransmitMovement,liveChatForMedia,normalizeSeatId,rowJSeatIds,SEAT_MAP_COLUMNS,CINEMA_ROOM_IDS} from './shared.js?v=20261204-03';
+import {isValidVideoId,shouldTransmitMovement,liveChatForMedia,normalizeSeatId,rowJSeatIds,SEAT_MAP_COLUMNS,CINEMA_ROOM_IDS} from './shared.js?v=20261208-02';
 import {detectMediaSource,playbackCapabilities} from './media-sources.js?v=20261127-02';
 import {drawPlaybackCurrent,playbackError} from './playback-ui.js?v=20261207-06';
 import {ui,icon,control,thumbnail,mediaLabel,queueVoteLabel,createCinemaQueue,createCinemaPoll} from './cinema-panels.js?v=20261207-06';
@@ -19,7 +19,10 @@ import {T1_CINEMA_ID,isT1Action,t1CinemaSettings,t1ActionEnabled} from './t1-cin
 import {EVENT_TIME_ZONE,CHAIR_COLLISION_RADIUS} from './event-items.js?v=20261128-01';
 import {applyHlsVideoQuality} from './video-quality.js';
 import {effectRank,BURSTS} from './cinema-effects.js?v=1';
+import {mountMissionUi} from './mission-ui.js?v=20261208-01';
 const $=id=>document.getElementById(id), socket=io({autoConnect:false});
+let homepageActive=location.pathname==='/trang-chu',homepageLeaving=false,missionSession=0,missionUpdatedAt=0;
+const missionUi=mountMissionUi($('missionModal'),{refresh:refreshMissions,claim:claimMilestone});
 const meditationMusic=new MeditationMusic();
 let meditationAudioActive=false;
 const meditationDisabledPanels=['ownerPanel','seatMap','queueModal','mediaModal','pollPanel'];
@@ -121,7 +124,7 @@ graphicsMenu.querySelectorAll('[data-graphics]').forEach(option=>option.onclick=
   graphicsButton.focus();
 });
 addEventListener('resize',()=>{if(!graphicsMenu.classList.contains('hidden'))setGraphicsMenu(true);});
-const modalIds=['loginModal','rulesModal','roomsModal','adminModal','chatReportModal','profileModal','shopModal','supportModal','mediaModal','queueModal','pollPanel','homepagePanel','bugReportModal','contactCinemaModal','shareCinemaModal'];
+const modalIds=['loginModal','rulesModal','roomsModal','adminModal','chatReportModal','profileModal','shopModal','supportModal','mediaModal','queueModal','pollPanel','missionModal','bugReportModal','contactCinemaModal','shareCinemaModal'];
 const panelTriggers={
   loginModal:['googleSignIn'],rulesModal:['[data-panel="policy"]'],roomsModal:['roomsBtn','roomsFunction','cinemaRoomPicker','ticketBtn'],
   adminModal:['adminBtn'],profileModal:['profileBtn'],shopModal:['shopFunction','[data-panel="shop"]','wardrobeFunction'],
@@ -129,7 +132,7 @@ const panelTriggers={
   queueModal:['queueFunction','queueBtn'],bugReportModal:['reportFunction','[data-panel="report"]'],
   contactCinemaModal:['contactCinemaBtn','[data-panel="contact"]'],shareCinemaModal:['shareCinemaBtn'],
   seatMap:['seatsFunction','seatsBtn'],ownerPanel:['ownerFunction'],optionsPanel:['optionsFunction'],
-  pollPanel:['pollFunction'],homepagePanel:['homepageFunction'],
+  pollPanel:['pollFunction'],missionModal:['plazaMissions','cinemaMissions','homepageMissions'],
   chatBox:['gatheringChatBtn'],icuPanel:['icuFunction'],icuBoardPanel:[],
   actionMenu:['actionsBtn','emoteToggle','cinemaActionBtn','gatheringActionBtn'],cameraHelpPanel:['guideFunction','cameraHelpBtn','helpBtn'],
   [graphicsMenu.id]:[graphicsButton.id],plazaAudioSourceMenu:['plazaSourceButton'],plazaVolumeMenu:['plazaVolumeButton']
@@ -147,13 +150,6 @@ function setFunctionalPanel(id,open=true){
   for(const trigger of triggersFor(id)){
     trigger.setAttribute('aria-controls',id);
     trigger.setAttribute('aria-expanded',String(open));
-  }
-  if(id==='homepagePanel'){
-    $('app').inert=open;
-    if(open&&world){
-      world.keys=Object.create(null);
-      world.setTouchKeys(null);
-    }
   }
   if(open&&id==='cameraHelpPanel'&&world){
     world.clearKeyboardInput();world.cancelTapNavigation();world.cancelTouchCamera();
@@ -333,6 +329,9 @@ $('policyAcceptanceForm').onsubmit=async event=>{
 function updateAuthUi() {
   for (const id of ['profileBtn','nameInput','logoutBtn','googleSignOut']) $(id).classList.toggle('hidden',!authenticated);
   $('googleSignIn').classList.toggle('hidden',authenticated);
+  $('homepageSignIn').hidden=authenticated;
+  $('homepageSignOut').hidden=!authenticated;
+  if(homepageActive&&profileReady)renderHomepage();
   moderationUi.setRole(authenticated?platformRole:'guest',authenticated?eventPermissions:[]);
 }
 
@@ -355,7 +354,7 @@ function startGoogleLogin(room = '') {
   if (!googleEnabled) return showLogin(room);
   if (room) sessionStorage.setItem(PENDING_CINEMA,room);
   else sessionStorage.removeItem(PENDING_CINEMA);
-  location.assign('/auth/google');
+  location.assign(homepageActive?'/auth/google?from=homepage':'/auth/google');
 }
 
 function openRules() {
@@ -366,6 +365,7 @@ function openRules() {
 }
 
 function enterCurrentRoom() {
+  if(homepageActive){renderHomepage();return;}
   const wanted = resumeCinema || INVITED_ROOM_ID || currentRoom;
   resumeCinema = '';
   if (!authenticated && CINEMA_ROOM_IDS.includes(wanted)) {
@@ -376,6 +376,11 @@ function enterCurrentRoom() {
 }
 
 function refreshCinemaSession(roomId) {
+  if(homepageActive){
+    resumeCinema='';sessionStorage.removeItem(PENDING_CINEMA);socket.disconnect();
+    loadProfile().then(()=>{if(!authenticated&&!pendingPolicy&&!platformRestricted)showLogin('','Vui lòng đăng nhập Google để vào rạp.');});
+    return;
+  }
   resumeCinema = roomId;
   sessionStorage.setItem(PENDING_CINEMA,roomId);
   socket.disconnect();
@@ -385,6 +390,7 @@ function refreshCinemaSession(roomId) {
 async function loadProfile() {
   profileReady = false;
   authenticated = false;
+  clearMissionSession();
   savedAvatar = {...guestAvatar};
   shopOwned = [];
   shopCoins = 0;
@@ -425,8 +431,12 @@ async function loadProfile() {
     }
     toast('Không lấy được phiên hoặc hồ sơ nhân vật.');
   }
-  updateAuthUi();
   profileReady = true;
+  updateAuthUi();
+  if(homepageActive&&authResult&&authResult!=='success'){
+    toast(({failed:'Đăng nhập chưa hoàn tất. Hãy thử lại.',cancelled:'Bạn đã hủy đăng nhập.',unavailable:'Máy chủ chưa bật đăng nhập Google.'})[authResult]||'');
+  }
+  if(homepageActive)authResult=null;
   if (socket.connected) enterCurrentRoom();
   else socket.connect();
 }
@@ -434,18 +444,23 @@ async function loadProfile() {
 async function signOut() {
   if(signingOut||!authenticated&&!pendingPolicy)return;
   signingOut = true;
+  world.cancelTouchCamera();
   try {
     const response = await fetch('/api/auth/logout',{method:'POST'});
     if (!response.ok) throw Error('LOGOUT_FAILED');
     socket.disconnect();
     closePolicyGate();
-    closeModals();
+    closeModals({discardProfile:true});
     currentRoom = 'plaza';
     INVITED_ROOM_ID = '';
     resumeCinema = '';
     sessionStorage.removeItem(PENDING_CINEMA);
     authenticated = false;
+    clearMissionSession();
+    $('nameInput').value='';
     platformRole='guest';
+    eventPermissions=[];
+    ownChatIds.clear();
     moderationUi.setMute(null);
     savedAvatar = {...guestAvatar};
     shopOwned = [];
@@ -453,6 +468,7 @@ async function signOut() {
     shopWalletRevision = -1;
     updateAuthUi();
     profileReady = true;
+    if(homepageActive)renderHomepage();
     socket.connect();
   } catch {
     if(policyGate.open)$('policyStatus').textContent='Không thể đăng xuất. Hãy thử lại.';
@@ -466,12 +482,15 @@ $('googleSignIn').onclick=()=>startGoogleLogin();
 $('googleModalSignIn').onclick=()=>startGoogleLogin(loginRoom);
 $('logoutBtn').onclick=signOut;
 $('googleSignOut').onclick=signOut;
+$('homepageSignIn').onclick=()=>startGoogleLogin();
+$('homepageSignOut').onclick=signOut;
 $('checkAccessAgain').onclick=loadProfile;
 $('verifyAccessAccount').onclick=()=>{location.assign('/auth/google');};
 function suspendPlatform(restriction){
   if(!restriction)return;
   closePolicyGate();
   platformRestricted=true;profileReady=false;authenticated=false;platformRole='guest';
+  clearMissionSession();
   socket.disconnect();
   currentRoom='plaza';roomState=null;playerId=null;plazaOwnerAccess=false;
   $('chatBox').classList.add('hidden');
@@ -520,6 +539,7 @@ function forgetT1Invitation(){
   history.replaceState(null,'',url.pathname+url.search+url.hash);
 }
 function closedCinemaEntry(){
+  if(homepageActive){toast('Rạp T1 đang ẩn. Hãy dùng liên kết mời còn hiệu lực.');return;}
   forgetT1Invitation();
   if(currentRoom===T1_CINEMA_ID)join('gathering',false,'',true);
   else if(!world.local)join('plaza',false,'',true);
@@ -530,12 +550,15 @@ function join(roomId,authorized=false,loginAfterEntry='',closedT1=false){
   const cinema = CINEMA_ROOM_IDS.includes(roomId);
   if(cinema&&!authenticated){showLogin(roomId);return;}
   if(cinema&&!authorized){socket.emit('ticket:buy',{roomId,invitation:roomId===T1_CINEMA_ID?sessionStorage.getItem(T1_INVITATION_KEY):null},res=>{if(!res?.ok){if(res?.error==='AUTH_REQUIRED'){refreshCinemaSession(roomId);return;}if(res?.error==='CINEMA_CLOSED'){closedCinemaEntry();return;}toast(res?.error==='SEATS_FULL'?'Rạp đã hết ghế':res?.error==='ROOM_FULL'?'Phòng đã đầy':'Không cấp được vé vào phòng');return;}join(roomId,true);});return;}
-  if(joinPendingRoom===roomId)return;if(currentRoom!==roomId){closeModals();clearFloatingChatMessages();}const request=++joinSequence;joinPendingRoom=roomId;lastSentMovement=null;$('chatBox').classList.add('hidden');$('seatMap').classList.add('hidden');
+  if(joinPendingRoom===roomId)return;if(currentRoom!==roomId){closeModals();clearFloatingChatMessages();}const request=++joinSequence;joinPendingRoom=roomId;world.cancelTouchCamera();lastSentMovement=null;$('chatBox').classList.add('hidden');$('seatMap').classList.add('hidden');
   socket.emit('player:join',{roomId},res=>{
     if(request!==joinSequence)return;joinPendingRoom='';if(!res?.ok){if(res?.error==='AUTH_REQUIRED'){refreshCinemaSession(roomId);return;}if(res?.error==='CINEMA_CLOSED'){closedCinemaEntry();return;}if(closedT1&&roomId==='gathering'&&res?.error==='ROOM_FULL'){join('plaza',false,'',true);return;}toast(res?.error==='ROOM_FULL'?'Phòng đã đầy':res?.error==='TICKET_REQUIRED'?'Vé đã hết hạn, hãy chọn rạp lại':'Không thể vào phòng');return;}
     ownChatIds=new Set(res.ownChatIds||[]);
     personalActivity=res.personalActivity||{};
     if(res.room.serverTime)activityClock=res.room.serverTime-performance.now();
+    if(homepageActive){
+      homepageActive=false;history.replaceState(null,'','/');showHomepageView();world.setSuspended(false);
+    }
     if(sessionStorage.getItem(PENDING_CINEMA)===roomId)sessionStorage.removeItem(PENDING_CINEMA);
     if(roomId!==currentRoom&&(roomId==='gathering'||currentRoom==='gathering')){
       $('inlineChatInput').value=$('chatInput').value='';pendingChatImage='';
@@ -764,6 +787,15 @@ socket.on('event:settings',settings=>{
   if(!$('shopModal').classList.contains('hidden'))renderShop();
 });
 socket.on('shop:wallet',wallet=>{if(authenticated)applyShopWallet(wallet);});
+socket.on('missions:state',({state,grants})=>{
+  if(!authenticated)return;
+  applyMissionState(state);
+  if(grants?.length){
+    const daily=grants.some(grant=>grant.reason==='daily');
+    const levelXu=grants.filter(grant=>grant.reason==='level').reduce((sum,grant)=>sum+grant.amount,0);
+    if(daily||levelXu)toast([daily&&'Hoàn thành 9 nhiệm vụ · +10 Xu',levelXu&&`Lên cấp · +${levelXu} Xu`].filter(Boolean).join(' · '));
+  }
+});
 socket.on('event:gear',({roomId,id,gear})=>{
   if(roomId!==currentRoom)return;
   world.setAvatarEventGear(id===playerId?world.local:world.remote.get(id),gear);
@@ -783,7 +815,7 @@ socket.on('cinema:effects-permissions',grants=>{
   effectGrants=grants;
   refreshCinemaEffectsControls();
 });
-world=new World3D($('scene'),seatId=>selectCinemaSeat(seatId),()=>openModal('roomsModal'));world.onRules=openRules;world.onJump=()=>socket.emit('player:emote',{emote:'jump'},res=>{if(!res?.ok)toast(actionError(res));world.focusControls();});world.setTowerApiLoader(ensureYoutubeApi);world.setGraphicsQuality(localStorage.getItem('epartyGraphicsQuality'));syncVideoQuality();world.setCinemaAvailability(listedCinemas());$('cinemaPanel').append($('cinemaQuickActions'));loadProfile();
+showHomepageView();world=new World3D($('scene'),seatId=>selectCinemaSeat(seatId),()=>openModal('roomsModal'),{suspended:homepageActive});world.onRules=openRules;world.onJump=()=>socket.emit('player:emote',{emote:'jump'},res=>{if(!res?.ok)toast(actionError(res));world.focusControls();});world.setTowerApiLoader(ensureYoutubeApi);world.setGraphicsQuality(localStorage.getItem('epartyGraphicsQuality'));syncVideoQuality();world.setCinemaAvailability(listedCinemas());$('cinemaPanel').append($('cinemaQuickActions'));loadProfile();
 document.body.append($('chatBox'));
 $('cinemaPanel').append($('queueModal'),$('ownerPanel'),$('pollPanel'));
 world.onEventChair=id=>sendEquipment({action:'sit',id});
@@ -983,6 +1015,7 @@ function applyShopWallet(wallet,redraw=true){
   if(!authenticated||revision<shopWalletRevision)return;
   shopWalletRevision=revision;
   shopCoins=Number(wallet.coins)||0;
+  missionUi.updateWallet(shopCoins);
   shopOwned=Array.isArray(wallet.ownedItems)?wallet.ownedItems:[];
   if(redraw&&!$('shopModal').classList.contains('hidden'))renderShop();
 }
@@ -1216,7 +1249,8 @@ function sendChat(message,image,onSuccess){
   if(!authenticated)return showLogin('','Đăng nhập Google để gửi tin nhắn.');
   const mediaId=roomState?.video?.media?.id||roomState?.media?.id||'';
   const roomId=currentRoom;
-  socket.emit('chat:send',{roomId,message,image,channel:chatMode==='live'?'live':'cinema',mediaId},res=>{
+  const requestId=crypto.randomUUID?.()??Array.from(crypto.getRandomValues(new Uint8Array(16)),byte=>byte.toString(16).padStart(2,'0')).join('');
+  socket.emit('chat:send',{roomId,message,image,channel:chatMode==='live'?'live':'cinema',mediaId,requestId},res=>{
     if(currentRoom!==roomId||joinPendingRoom)return;
     if(res?.ok){onSuccess();return;}
     if(res?.error==='CHAT_RESTRICTED'){
@@ -2042,7 +2076,7 @@ function performGameInteraction(key){
   }
 }
 function gameplayKeyboardBlocked(event){
-  return policyGate.open||hostReplaceDialog.open||activeFunctionalPanel==='homepagePanel'||activeFunctionalPanel==='cameraHelpPanel'||
+  return policyGate.open||hostReplaceDialog.open||homepageActive||activeFunctionalPanel==='cameraHelpPanel'||
     event.isComposing||Boolean(event.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="dialog"]'));
 }
 world.gameplayKeyboardBlocked=gameplayKeyboardBlocked;
@@ -2558,13 +2592,25 @@ function renderHomepage(){
   if(focused)Array.from(root.children).find(button=>button.dataset.destination===focused)?.focus({preventScroll:true});
 }
 function homeDestination(id){
-  hideFunctionalPanel('homepagePanel');
-  if(currentRoom!==id)join(id);
-  else world.focusControls();
+  if(homepageActive)join(id);
 }
-$('homepageFunction').onclick=()=>{
-  openModal('homepagePanel');renderHomepage();
-  $('homepagePanel').querySelector('[data-close]').focus();
+function showHomepageView(){
+  document.body.classList.toggle('homepage-view',homepageActive);
+  $('homepagePanel').classList.toggle('hidden',!homepageActive);
+  $('app').inert=homepageActive;
+}
+$('homepageFunction').onclick=async()=>{
+  if(homepageActive||homepageLeaving)return;
+  homepageLeaving=true;
+  sessionStorage.removeItem(PENDING_CINEMA);
+  closeModals();
+  applyVideo({media:null,videoId:'',playing:false,updatedAt:Date.now()});
+  world.setSuspended(true);
+  if(socket.connected){
+    try{await socket.timeout(900).emitWithAck('player:leave',{});}catch{}
+  }
+  socket.disconnect();
+  location.replace('/trang-chu');
 };
 $('homepageRefresh').onclick=async()=>{
   try{
@@ -2576,9 +2622,44 @@ $('homepageRefresh').onclick=async()=>{
 };
 document.querySelectorAll('[data-home-room]').forEach(button=>button.onclick=()=>homeDestination(button.dataset.homeRoom));
 document.querySelectorAll('[data-home-panel]').forEach(button=>button.onclick=()=>{
-  hideFunctionalPanel('homepagePanel');
+  if(!authenticated&&button.dataset.homePanel==='shop')return showLogin('','Vui lòng đăng nhập Google để sử dụng chức năng này.');
   document.querySelector(`[data-panel="${button.dataset.homePanel}"]`)?.click();
 });
+function clearMissionSession(){
+  missionSession++;missionUpdatedAt=0;missionUi.render(null);missionUi.setTab('daily');
+}
+function applyMissionState(state){
+  if(!state||state.serverTime<missionUpdatedAt)return;
+  missionUpdatedAt=state.serverTime;missionUi.render(state);
+}
+async function refreshMissions(){
+  const session=missionSession;
+  try{
+    const response=await fetch('/api/missions',{cache:'no-store'});
+    if(!response.ok)throw Error('MISSION_LOAD_FAILED');
+    const state=await response.json();
+    if(authenticated&&session===missionSession)applyMissionState(state);
+  }catch{if(session===missionSession)missionUi.error('Chưa tải được nhiệm vụ. Vui lòng thử lại.');}
+}
+async function claimMilestone(id){
+  const session=missionSession;
+  try{
+    const response=await fetch('/api/missions/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+    const result=await response.json();
+    if(session!==missionSession||!authenticated)return;
+    if(!response.ok){
+      await refreshMissions();
+      const message={MILESTONE_LOCKED:'Mốc này chưa mở khóa.',MILESTONE_CLAIMED:'Bạn đã nhận phần thưởng này.'};
+      return missionUi.error(message[result.error]||'Chưa nhận được phần thưởng. Vui lòng thử lại.');
+    }
+    applyMissionState(result.state);toast('Đã nhận phần thưởng.');
+  }catch{if(session===missionSession)missionUi.error('Chưa nhận được phần thưởng. Vui lòng thử lại.');}
+}
+function openMissions(){
+  if(!authenticated)return showLogin('','Vui lòng đăng nhập Google để sử dụng chức năng này.');
+  openModal('missionModal');$('missionModal').querySelector('[data-close]').focus();refreshMissions();
+}
+for(const id of ['plazaMissions','cinemaMissions','homepageMissions'])$(id).onclick=openMissions;
 function refreshT1Actions(){
   const menu=$('actionMenu'),gear=world?.local?.userData;
   const oxygen=Boolean(world?.oxygen?.owned(playerId));
@@ -3034,50 +3115,35 @@ $('returnEventChair').onclick=()=>{
   const chair=ownedChair(null,contextualAction()?.id)??ownedChair();
   if(chair)sendEquipment({action:'return',id:chair.id});
 };
-const touchPostureLabels={prone:'Nằm sấp',chest:'Ôm ngực',floor:'Ngồi trên sàn'};
-function readTouchState(context=contextualAction(),keys){
+function readTouchState(context=contextualAction()){
   const local=world.local?.userData;
-  const postures=CINEMA_ROOM_IDS.includes(currentRoom)&&!local?.meditation&&!world.icu?.patient(playerId)&&!world.doorActor(world.local);
   const postureExit=postureExitState(),contextLabel=contextualLabels[context?.action];
   if(local?.meditation){
     const idle=meditationPhase(local.meditation,world.postureTime())==='idle';
     const interact=contextLabel?.[2]==='E'?{label:contextLabel[0],plain:true}:null;
     const exit=idle?{label:'Đứng dậy',plain:true}:contextLabel?.[2]==='Q'?{label:contextLabel[0],plain:true}:null;
-    return {interact,exit,postures:false,first:world.cameraMode==='first',jump:false,hideInactive:true};
+    return {interact,exit,hideInactive:true};
   }
-  const modifier=key=>postures&&postureShortcut('Key'+key,keys?.ShiftLeft,keys?.ControlLeft);
-  const modifiedE=modifier('E'),modifiedQ=modifier('Q');
   let interact=null,exit=null;
-  if(modifiedE)interact={label:touchPostureLabels[modifiedE]};
-  else if(contextLabel&&contextLabel[2]!=='Q'&&context.action!=='exit')interact={label:contextLabel[0],plain:context.action==='meditationSit'};
+  if(contextLabel&&contextLabel[2]!=='Q'&&context.action!=='exit')interact={label:contextLabel[0],plain:context.action==='meditationSit'};
   else if(currentRoom==='plaza'&&world.nearTicket())interact={label:'Quầy vé'};
-  if(modifiedQ)exit={label:touchPostureLabels[modifiedQ]};
-  else if(postureExit)exit={label:postureExit.stand?'Đứng dậy':'Dừng ôm ngực',disabled:postureExit.disabled};
+  if(postureExit)exit={label:postureExit.stand?'Đứng dậy':'Dừng ôm ngực',disabled:postureExit.disabled};
   else if(context?.action==='exit')exit={label:'Rời xe lăn'};
   else if(world.localSeat||world.localBench||world.seatAction)exit={label:'Đứng dậy'};
   else if(contextLabel?.[2]==='Q')exit={label:contextLabel[0]};
-  return {interact,exit,hideInactive:true,prostration:hasProstrationTarget(),postures,first:world.cameraMode==='first',
-    jump:!!local&&!local.seated&&!local.wheelchairId&&!world.seatAction&&!world.blocksStandingMovement()&&!ownedOxygen()};
+  return {interact,exit,hideInactive:true,prostration:hasProstrationTarget()};
 }
 const touchControls=mountMobileControls($('touchControls'),world,{
-  isAvailable:()=>Boolean(world.local&&socket.connected&&!joinPendingRoom&&!platformRestricted&&!pendingPolicy),
+  isAvailable:()=>Boolean(!homepageActive&&!homepageLeaving&&!signingOut&&world.local&&socket.connected&&!joinPendingRoom&&!platformRestricted&&!pendingPolicy),
   isBlocked:()=>Boolean(policyGate.open||hostReplaceDialog.open||
     (activeFunctionalPanel&&$(activeFunctionalPanel)?.getClientRects().length)||
     [...document.querySelectorAll('.modal:not(.hidden)')].some(panel=>panel.getClientRects().length)),
   readState:readTouchState,
   run(command){
     if(inLocalIcu())world.icu.unlockAudio();
-    if(command==='interact'||command==='exit'){
-      const key=command==='interact'?'E':'Q',keys=world.touchKeys;
-      const action=postureShortcut('Key'+key,keys?.ShiftLeft,keys?.ControlLeft);
-      if(action){
-        if(keys?.ShiftLeft)world.sprintSuppressed=true;
-        requestAction(action);
-      }
-      else performGameInteraction(key);
-    }else if(command==='prostration')performGameInteraction('R');
-    else if(command==='jump')world.requestJump();
-    else if(command==='zoomIn'||command==='zoomOut')world.zoom(command==='zoomIn'?1:-1);
+    if(command==='interact'||command==='exit')performGameInteraction(command==='interact'?'E':'Q');
+    else if(command==='prostration')performGameInteraction('R');
+    else if(command==='zoomIn'||command==='zoomOut')world.zoom(command==='zoomIn'?1:-1,{touch:true});
     touchControls.refresh();
   }
 });

@@ -10,7 +10,7 @@ test('wallet reward and MU purchase persist with one deduction and one transacti
   let shop=build();
   shop.start(account);
   shop.start(account);
-  assert.equal(shop.view(account).coins,80);
+  assert.equal(shop.view(account).coins,50);
   assert.equal(shop.view(account).walletRevision,0);
   for(const id of ['mu_kit_home','mu_kit_away']){
     const item=shop.catalog.find(item=>item.id===id);
@@ -21,14 +21,14 @@ test('wallet reward and MU purchase persist with one deduction and one transacti
   state=JSON.parse(saved);
   shop=build();
   shop.start(account);
-  assert.equal(shop.view(account).coins,40);
+  assert.equal(shop.view(account).coins,10);
   assert.deepEqual(shop.view(account).ownedItems,['mu_kit_home','mu_shorts_home']);
   const duplicate=shop.purchase(account,'mu_kit_home');
   assert.equal(duplicate.alreadyOwned,true);
   assert.equal(duplicate.walletRevision,1);
   assert.equal(shop.purchase(account,'t1_jersey_2023').error,'INSUFFICIENT_COINS');
   assert.equal(JSON.parse(saved).wallets[account.profileId].transactions.length,1);
-  assert.equal(shop.purchase(account,'mu_kit_away').coins,0);
+  assert.equal(shop.purchase(account,'formal_tie').coins,0);
   assert.equal(shop.view(account).walletRevision,2);
 });
 

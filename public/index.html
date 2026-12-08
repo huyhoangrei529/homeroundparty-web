@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="vi">
   <head>
-    <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#071321"><title>HOMEGROUND PARTY ONLINE — The Night Plaza</title><link rel="stylesheet" href="/style.css?v=20261207-07"><script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#071321"><title>HOMEGROUND PARTY ONLINE — The Night Plaza</title><link rel="stylesheet" href="/style.css?v=20261208-02"><script type="importmap">{"imports":{"three":"/vendor/three.module.js"}}</script>
   </head>
   <body>
     <div id="app">
@@ -9,6 +9,7 @@
         <a class="brand" href="#"><span class="brand-mark">&#x25B6;</span><span><b>HOMEGROUND PARTY</b><small>THE NIGHT PLAZA</small></span></a>
         <nav>
           <button id="adminBtn" class="nav-btn hidden" type="button">Administrator</button>
+          <button id="plazaMissions" class="nav-btn mission-trigger" type="button" aria-controls="missionModal"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-missions"/></svg><span>Nhiệm vụ</span></button>
           <button id="homeBtn" class="nav-btn"
             style="display: inline-flex; align-items: center; justify-content: center; gap: 5px; line-height: 1;">
             <svg class="toolbar-symbol" style="width: 13px; height: 13px; stroke-width: 1.7" aria-hidden="true"><use href="#icon-waiting-room"/></svg>
@@ -636,6 +637,7 @@
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/></svg>
               <span>Liên hệ</span>
             </button>
+            <button id="cinemaMissions" class="cinema-quick-btn mission-trigger" type="button" aria-controls="missionModal"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-missions"/></svg><span>Nhiệm vụ</span></button>
             <button id="shareCinemaBtn" class="cinema-quick-btn icon-only" type="button" title="Mời bạn vào phòng" aria-label="Mời bạn vào phòng">
               <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4M8.7 13.3l6.6 4.4"/></svg>
             </button>
@@ -789,11 +791,12 @@
           <section aria-labelledby="guidePhone">
             <h3 id="guidePhone">Điện thoại</h3>
             <ul class="control-guide-list">
-              <li><span><svg aria-hidden="true"><use href="#icon-guide-pinch"/></svg></span><span>Chạm hai ngón tay: Phóng to/thu nhỏ</span></li>
-              <li><span><svg aria-hidden="true"><use href="#icon-guide-joystick"/></svg></span><span>Xoay nửa bên trái màn hình: Đi lại, kéo quá vòng tròn là chạy</span></li>
-              <li><span><svg aria-hidden="true"><use href="#icon-guide-look"/></svg></span><span>Xoay nửa bên phải màn hình: Xoay nhìn xung quanh</span></li>
-              <li><span><svg aria-hidden="true"><use href="#icon-guide-ground"/></svg></span><span>Chạm mặt đất, mặt sàn, mặt sân quảng trường: Tự đi tới đó, xa thì chạy</span></li>
-              <li><span><svg aria-hidden="true"><use href="#icon-guide-context"/></svg></span><span>Chạm các nút hiển thị: Ngồi ghế, đứng dậy, mở cửa,…</span></li>
+              <li><span><svg aria-hidden="true"><use href="#icon-guide-joystick"/></svg></span><span>Joystick ảo: Di chuyển nhân vật theo hướng camera.<br>Kéo joystick ra ngoài vòng tròn: Chạy nhanh.<br>Thả joystick: Dừng di chuyển.</span></li>
+              <li><span><svg aria-hidden="true"><use href="#icon-guide-look"/></svg></span><span>Kéo nửa bên phải màn hình: Xoay góc nhìn.</span></li>
+              <li><span><kbd>+</kbd><kbd>−</kbd></span><span>Phím (+): Phóng to.<br>Phím (−): Thu nhỏ.</span></li>
+              <li><span><svg aria-hidden="true"><use href="#icon-guide-pinch"/></svg></span><span>Chụm hoặc tách hai ngón tay: Phóng to/thu nhỏ.</span></li>
+              <li><span><svg aria-hidden="true"><use href="#icon-guide-ground"/></svg></span><span>Chạm vào vị trí có thể di chuyển: Tự động đi tới vị trí đó.</span></li>
+              <li><span><svg aria-hidden="true"><use href="#icon-guide-context"/></svg></span><span>Chạm các nút tương tác hiển thị: Ngồi ghế, đứng dậy, mở cửa và thực hiện các tương tác khác.</span></li>
             </ul>
           </section>
         </div>
@@ -1163,7 +1166,7 @@
       </div>
       <footer id="pollOnline"></footer>
     </section>
-    <section id="homepagePanel" class="homepage-panel toolbar-panel hidden" role="dialog" aria-modal="true" aria-labelledby="homepageTitle">
+    <section id="homepagePanel" class="homepage-panel toolbar-panel hidden" aria-labelledby="homepageTitle">
       <header class="homepage-bar">
         <div class="homepage-brand"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-media-video"/></svg><strong>HOMEGROUND PARTY</strong></div>
         <nav aria-label="Điểm đến và chức năng">
@@ -1173,9 +1176,11 @@
           <button type="button" data-home-panel="contact"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-contact"/></svg>Liên hệ</button>
           <button type="button" class="support-button" data-home-panel="support" aria-haspopup="dialog" aria-controls="supportModal"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-support"/></svg>Ủng hộ</button>
           <button type="button" data-home-panel="report"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-report-warning"/></svg>Báo lỗi</button>
+          <button id="homepageMissions" type="button" aria-controls="missionModal"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-missions"/></svg>Nhiệm vụ</button>
         </nav>
         <span id="homepageUser"></span>
-        <button class="panel-close-icon" type="button" data-close aria-label="Đóng Trang chủ"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-panel-close"/></svg></button>
+        <button id="homepageSignOut" type="button" title="Đăng xuất" aria-label="Đăng xuất" hidden><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-sign-out"/></svg></button>
+        <button id="homepageSignIn" class="nav-btn google-button" type="button"><img src="/google-g.svg" width="17" height="17" alt=""><span>Đăng nhập Google</span></button>
       </header>
       <main class="homepage-main">
         <div class="homepage-heading"><h2 id="homepageTitle">Chọn phòng chiếu</h2><button id="homepageRefresh" type="button"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-refresh"/></svg>Làm mới</button></div>
@@ -1183,6 +1188,38 @@
       </main>
       <footer><span>HOMEGROUND PARTY ONLINE</span><button type="button" data-home-panel="policy"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-policy"/></svg>Bản quyền &amp; quy tắc cộng đồng</button><span id="homepageCount"></span></footer>
     </section>
+    <div class="modal hidden" id="missionModal">
+      <section class="modal-card toolbar-panel mission-card" role="dialog" aria-modal="true" aria-labelledby="missionTitle">
+        <header>
+          <button class="close panel-close-icon" type="button" data-close aria-label="Đóng nhiệm vụ"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-panel-close"/></svg></button>
+          <div class="eyebrow">Điểm kinh nghiệm &amp; phần thưởng</div>
+          <h2 id="missionTitle">Nhiệm vụ hằng ngày</h2>
+        </header>
+        <p id="missionStatus" role="status"></p>
+        <div id="missionSummary" hidden>
+          <div class="mission-level-card">
+            <div class="mission-level-badge"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-mission-trophy"/></svg><b id="missionLevelBadge"></b></div>
+            <div><small id="missionLevel"></small><strong id="missionXp"></strong>
+              <progress id="missionBar" aria-label="Kinh nghiệm đến cấp tiếp theo"></progress><small id="missionLevelProgress"></small></div>
+          </div>
+          <div class="mission-bonus"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-shop-coin"/></svg>
+            <div><strong id="missionDailyAmount"></strong><p id="missionDailyHint"></p></div><small id="missionBalance"></small>
+          </div>
+          <nav class="mission-tabs" aria-label="Nhiệm vụ và mốc thưởng">
+            <button type="button" data-mission-tab="daily" aria-controls="missionDaily"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-mission-check"/></svg>Hằng ngày</button>
+            <button type="button" data-mission-tab="rewards" aria-controls="missionRewards"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-mission-gift"/></svg>Mốc thưởng</button>
+          </nav>
+          <section id="missionDaily" aria-label="Tiến độ hôm nay">
+            <header class="mission-progress-head"><span id="missionToday"></span><b id="missionTotalXp"></b>
+              <button id="refreshMissions" type="button" title="Làm mới nhiệm vụ" aria-label="Làm mới nhiệm vụ"><svg class="toolbar-symbol" aria-hidden="true"><use href="#icon-refresh"/></svg></button>
+            </header>
+            <ol id="missionRows" class="mission-rows"></ol>
+          </section>
+          <section id="missionRewards" aria-label="Mốc thưởng" hidden><ol id="missionMilestones" class="mission-rows"></ol></section>
+          <footer class="mission-reset">Nhiệm vụ làm mới sau <b id="missionReset"></b> · 00:00 giờ Việt Nam</footer>
+        </div>
+      </section>
+    </div>
     <section class="queue-popover toolbar-panel hidden" id="queueModal" role="dialog" aria-labelledby="queueTitle">
       <div class="queue-content">
         <button class="close panel-close-icon" type="button" data-close aria-label="Đóng"><svg aria-hidden="true"><use href="#icon-panel-close"/></svg></button>
@@ -1201,6 +1238,16 @@
     </section>
     <svg width="0" height="0" class="action-icon-defs" aria-hidden="true" focusable="false">
       <symbol id="icon-waiting-room" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7M5 9v12h14V9M9 21v-7h6v7"/></symbol>
+      <symbol id="icon-missions" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M9 4V2h6v2M7.5 10l1.4 1.4L12 8.5m2 2h3m-9.5 5 1.4 1.4L12 14m2 2h3"/></symbol>
+      <symbol id="icon-mission-trophy" viewBox="0 0 24 24"><path d="M8 3h8v8a4 4 0 0 1-8 0Zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 4v5m-4 1h8"/></symbol>
+      <symbol id="icon-mission-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+      <symbol id="icon-mission-action" viewBox="0 0 24 24"><use href="#action-wave"/></symbol>
+      <symbol id="icon-mission-gift" viewBox="0 0 24 24"><path d="M5 11v9h14v-9M3 7h18v4H3Zm9 0v13m0-13C5 7 6 1 9 3l3 4Zm0 0c7 0 6-6 3-4l-3 4Z"/></symbol>
+      <symbol id="icon-mission-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v2"/></symbol>
+      <symbol id="icon-mission-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="icon-mission-login" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4m8-4v4M4 9h16m-11 5 2 2 4-4"/></symbol>
+      <symbol id="icon-mission-meditation" viewBox="0 0 24 24"><circle cx="12" cy="6" r="2"/><path d="M6 16l2-3 1-2h6l1 2 2 3m-9-2-2 4m8-4 2 4M4 20c0-3 5-4 8-4s8 1 8 4H4Z"/></symbol>
+      <symbol id="icon-sign-out" viewBox="0 0 24 24"><path d="M11 20H5V4h6m-1 8h11m-4-4 4 4-4 4"/></symbol>
       <symbol id="icon-plaza-entry" viewBox="0 0 24 24"><path d="M13 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M2 20h20M13 20V2.5a.5.5 0 0 0-.6-.5l-8 1.5A2 2 0 0 0 3 5.5V20M13 12h.01"/></symbol>
       <symbol id="icon-cinema-room" viewBox="0 0 24 24"><path d="m12.296 3.464 3.02 3.956M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3zM3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM6.18 5.276l3.1 3.899"/></symbol>
       <symbol id="icon-contact" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
@@ -1362,6 +1409,6 @@
     </dialog>
     <div id="toast" role="status">
     </div>
-    <script src="/socket.io/socket.io.js"></script><script type="module" src="/js/app.js?v=20261207-07"></script>
+    <script src="/socket.io/socket.io.js"></script><script type="module" src="/js/app.js?v=20261208-02"></script>
   </body>
 </html>

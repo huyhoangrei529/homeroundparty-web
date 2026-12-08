@@ -1,12 +1,19 @@
-import {findWalkPath} from './shared.js?v=20261204-03';
+import {findWalkPath,viewMovementHeading} from './shared.js?v=20261208-02';
 
-const DRAG_DISTANCE=6, TAP_TIME=320, PINCH_DISTANCE=9;
+const DRAG_DISTANCE=6, TAP_TIME=320;
 const JOYSTICK_HYSTERESIS=.09;
+export const JOYSTICK_DEAD_ZONE=.14;
 
-export function joystickInput(x,y,radius,wasFast){
-  const distance=Math.hypot(x,y),scale=Math.min(1,radius/Math.max(distance,1));
-  return {x:x*scale,y:y*scale,moving:distance>=DRAG_DISTANCE,
+export function joystickInput(x,y,radius,wasFast,deadZone=JOYSTICK_DEAD_ZONE){
+  const distance=Math.hypot(x,y),scale=distance>radius?radius/distance:1;
+  const strength=Math.max(0,(Math.min(distance/radius,1)-deadZone)/(1-deadZone));
+  return {x:strength?x*scale:0,y:strength?y*scale:0,strength,moving:strength>0,
     fast:distance>radius*(wasFast?1-JOYSTICK_HYSTERESIS:1)};
+}
+
+export function joystickMovement(input,yaw,first,allowFast){
+  return {heading:viewMovementHeading(yaw,-input.y,-input.x),facing:first?yaw:undefined,
+    cameraRelative:true,fast:input.fast&&allowFast,strength:input.strength};
 }
 
 // These are the standard world movement speeds. The distance threshold is the
@@ -36,83 +43,79 @@ export function planTapRoute(start,goal,blocked,bounds,blocksTransition){
 
 export function createSceneTouch({allowed,move,look,zoom,tap}){
   const pointers=new Map();
-  let pair=null;
+  let pinchDistance=null,stick=null;
   const separation=()=>{
     const [a,b]=pointers.values();
     return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
   };
   function share(){for(const pointer of pointers.values())pointer.shared=true;}
-  function drag(pointer,dx,dy){
-    const x=pointer.x-pointer.startX,y=pointer.y-pointer.startY;
-    if(!pointer.dragging){
-      if(Math.hypot(x,y)<DRAG_DISTANCE)return;
-      pointer.dragging=true;dx=x;dy=y;
-    }
-    if(pointer.role==='look')look(dx,dy);
-    else{
-      const input=joystickInput(x,y,pointer.radius,pointer.fast);
-      pointer.fast=input.fast;
-      move({...input,radius:pointer.radius,left:pointer.startX,top:pointer.startY});
-    }
+  function updateStick(event){
+    if(stick?.id!==event.pointerId)return;
+    if(!allowed()){finishStick(event);return;}
+    const input=joystickInput(event.clientX-stick.x,event.clientY-stick.y,stick.radius,stick.fast);
+    stick.fast=input.fast;
+    move(input);
+  }
+  function finishStick(event){
+    if(stick?.id!==event.pointerId)return;
+    const {id,target}=stick;
+    stick=null;
+    move(null);
+    if(target.hasPointerCapture(id))target.releasePointerCapture(id);
   }
   function clear(){
-    const captures=[...pointers];pointers.clear();pair=null;move(null);
+    if(stick)finishStick({pointerId:stick.id});
+    const captures=[...pointers];pointers.clear();pinchDistance=null;
     for(const [id,pointer] of captures)if(pointer.target.hasPointerCapture(id))pointer.target.releasePointerCapture(id);
   }
   return {
-    share,clear,
+    share,clear,updateStick,finishStick,
+    startStick(event,{left,top,width,height}){
+      if(stick||!allowed())return false;
+      const {pointerId:id,currentTarget:target}=event;
+      stick={id,target,x:left+width/2,y:top+height/2,radius:width/2,fast:false};
+      target.setPointerCapture(id);
+      share();
+      updateStick(event);
+      return true;
+    },
     start(event,shared){
       if(!allowed()||event.dismissedGameplayPanel)return;
       if(pointers.size>=2){share();return;}
       const {pointerId,clientX:x,clientY:y,target}=event;
-      const role=x<innerWidth/2?'move':'look';
-      const pointer={x,y,startX:x,startY:y,role,target,shared:shared||pointers.size>0,at:performance.now(),
-        radius:Math.max(34,Math.min(52,innerWidth*.10)),dragging:false,fast:false};
+      const pointer={x,y,startX:x,startY:y,look:x>=innerWidth/2,target,shared:shared||Boolean(stick)||pointers.size>0,
+        at:performance.now(),dragging:false};
       pointers.set(pointerId,pointer);target.setPointerCapture(pointerId);
       if(pointers.size===2){
         share();
-        const [a,b]=pointers.values();
-        // Two fingers on one side always zoom. With a finger on each side,
-        // an existing drag continues as independent movement and camera input.
-        const mode=a.role===b.role?'pinch':a.dragging?'split':'pending';
-        const distance=separation();pair={mode,distance,initialDistance:distance};
-        if(mode==='pinch')move(null);
+        pinchDistance=separation();
       }
     },
     update(event){
       const pointer=pointers.get(event.pointerId);
       if(!pointer)return;
       if(!allowed()){clear();return;}
-      const dx=event.clientX-pointer.x,dy=event.clientY-pointer.y;
+      let dx=event.clientX-pointer.x,dy=event.clientY-pointer.y;
       pointer.x=event.clientX;pointer.y=event.clientY;
-      if(pair?.mode==='pending'){
-        const [a,b]=pointers.values();
-        const ax=a.x-a.startX,ay=a.y-a.startY,bx=b.x-b.startX,by=b.y-b.startY;
-        const aTravel=Math.hypot(ax,ay),bTravel=Math.hypot(bx,by),distance=separation();
-        const radialA=ax*(b.startX-a.startX)+ay*(b.startY-a.startY);
-        const radialB=bx*(b.startX-a.startX)+by*(b.startY-a.startY);
-        if(Math.min(aTravel,bTravel)>=3&&radialA*radialB<0&&Math.abs(distance-pair.initialDistance)>=PINCH_DISTANCE){
-          pair.mode='pinch';move(null);
-        }else if(Math.min(aTravel,bTravel)>=DRAG_DISTANCE||Math.max(aTravel,bTravel)>=DRAG_DISTANCE*3){
-          pair.mode='split';
-          drag(pointer===a?b:a,0,0);
-        }else return;
-      }
-      if(pair?.mode==='pinch'){
+      if(pinchDistance!==null){
         const distance=separation();
-        if(Math.abs(distance-pair.distance)>=1){zoom(Math.log(distance/pair.distance)*10);pair.distance=distance;}
+        if(Math.abs(distance-pinchDistance)>=1){zoom(Math.log(distance/pinchDistance)*10);pinchDistance=distance;}
         return;
       }
-      drag(pointer,dx,dy);
+      if(!pointer.dragging){
+        dx=pointer.x-pointer.startX;dy=pointer.y-pointer.startY;
+        if(Math.hypot(dx,dy)<DRAG_DISTANCE)return;
+        pointer.dragging=true;
+      }
+      if(pointer.look)look(dx,dy);
     },
     finish(event,allowTap){
       const pointer=pointers.get(event.pointerId);
       if(!pointer)return;
-      const pinching=pair?.mode==='pinch';
-      pointers.delete(event.pointerId);pair=null;
-      if(pointer.role==='move'||pinching)move(null);
+      const pinching=pinchDistance!==null;
+      pointers.delete(event.pointerId);pinchDistance=null;
       if(pinching)for(const remaining of pointers.values()){
-        remaining.startX=remaining.x;remaining.startY=remaining.y;remaining.dragging=false;remaining.fast=false;
+        remaining.startX=remaining.x;remaining.startY=remaining.y;remaining.dragging=false;
       }
       if(allowTap&&!pointer.dragging&&!pointer.shared&&allowed()&&performance.now()-pointer.at<=TAP_TIME&&
         Math.hypot(event.clientX-pointer.startX,event.clientY-pointer.startY)<DRAG_DISTANCE)tap(event);
