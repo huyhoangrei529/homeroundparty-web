@@ -1,4 +1,5 @@
 import {playbackCapabilities} from './public/js/media-sources.js';
+import {rankCinemaQueue} from './cinema-activities.js';
 const THREE_HOURS=10800;
 export const REPLAY_WAIT_MS=30_000;
 export const defaultHostPlayback={enabled:true,back:true,live:true,replaceFormer:true};
@@ -38,23 +39,36 @@ export function planCinemaAction(room,data,{admin=false,host=false,hostReplaceme
   const command=data?.action;
   const policy=room.hostPlayback||defaultHostPlayback;
   if(!admin&&!automatic){
-    if(command!=='add'&&(!host||!policy.enabled||!((command==='back'&&policy.back)||(command==='live'&&policy.live)||
-        (command==='hostReplace'&&hostReplacement&&policy.replaceFormer!==false)))){
+    const allowedRemoval=host&&command==='remove'&&!policy.lockQueue&&data.id!==room.nextMediaId;
+    if(!allowedRemoval&&command!=='add'&&(!host||!policy.enabled||!((command==='back'&&policy.back)||(command==='live'&&policy.live)||
+        (command==='hostNext'&&!policy.lockQueue)||(command==='hostReplace'&&hostReplacement&&policy.replaceFormer!==false)))){
       return denied('PLAYBACK_FORBIDDEN');
     }
   }
   const revision=room.playbackRevision||0;
   if(!automatic&&!['add','hostReplace'].includes(command)&&data.revision!==revision)return denied('PLAYBACK_CHANGED');
-  let state={...room.video},queue=[...room.queue],hostPlayback=policy;
+  let state={...room.video},queue=[...room.queue],hostPlayback=policy,nextMediaId=room.nextMediaId??null;
+  const prioritized=()=>rankCinemaQueue(queue,room.activity?.votes,nextMediaId).nextId;
   const capabilities=playbackCapabilities(state.media);
   const position=currentPlaybackPosition(state,now);
   if(command==='policy'){
     if(!['enabled','back','live'].every(field=>typeof data.policy?.[field]==='boolean'))return denied('INVALID_POLICY');
     if(data.policy.replaceFormer!==undefined&&typeof data.policy.replaceFormer!=='boolean')return denied('INVALID_POLICY');
-    hostPlayback={enabled:data.policy.enabled,back:data.policy.back,live:data.policy.live,
+    hostPlayback={...policy,enabled:data.policy.enabled,back:data.policy.back,live:data.policy.live,
       replaceFormer:data.policy.replaceFormer??policy.replaceFormer??true};
+  }else if(command==='queueLock'){
+    if(typeof data.locked!=='boolean')return denied('INVALID_POLICY');
+    hostPlayback={...policy,lockQueue:data.locked};
+  }else if(command==='pinNext'){
+    if(data.id!==null&&!queue.some(item=>item.id===data.id))return denied('UNKNOWN_MEDIA');
+    nextMediaId=data.id;
+  }else if(command==='hostNext'){
+    if(!host||!policy.enabled||policy.lockQueue)return denied('PLAYBACK_FORBIDDEN');
+    const id=prioritized(),index=queue.findIndex(item=>item.id===id);
+    if(index<0||data.id!==id)return denied('PLAYBACK_CHANGED');
+    state=active(queue.splice(index,1)[0],now);
   }else if(command==='hostReplace'){
-    if(!host||!hostReplacement||!policy.enabled||policy.replaceFormer===false)return denied('PLAYBACK_FORBIDDEN');
+    if(!host||!hostReplacement||!policy.enabled||policy.lockQueue||policy.replaceFormer===false)return denied('PLAYBACK_FORBIDDEN');
     if(!state.playing||!state.media||state.media.id!==data.mediaId)return denied('PLAYBACK_CHANGED');
     if(data.confirmed!==true)return denied('CONFIRM_REQUIRED');
     if(!newMedia)return denied('UNSUPPORTED_MEDIA');
@@ -93,7 +107,8 @@ export function planCinemaAction(room,data,{admin=false,host=false,hostReplaceme
       state=active(item,now);
     }
   }else if(command==='stop'||command==='skip'){
-    state=active(command==='skip'?queue.shift()||null:null,now);
+    const index=command==='skip'?queue.findIndex(item=>item.id===prioritized()):-1;
+    state=active(index>=0?queue.splice(index,1)[0]:null,now);
   }else if(['pause','resume','seek','back','live','restart'].includes(command)){
     if(!state.media)return denied('NO_MEDIA');
     if((command==='pause'||command==='resume')&&!capabilities.transport)return denied('MEDIA_UNSUPPORTED');
@@ -118,8 +133,8 @@ export function planCinemaAction(room,data,{admin=false,host=false,hostReplaceme
     if(command==='resume'||command==='restart'||(command==='live'&&admin))state.playing=true;
     state.streamStatus=state.playing?'playing':'paused';
   }else return denied('INVALID_COMMAND');
-  if(command!=='add'&&state.replayAt)state=active(null,now);
-  return {ok:true,video:state,queue,hostPlayback,playbackRevision:revision+1};
+  if(!queue.some(item=>item.id===nextMediaId))nextMediaId=null;
+  return {ok:true,video:state,queue,hostPlayback,nextMediaId,playbackRevision:revision+1};
 }
 
 export function applyMediaObservation(media,data){

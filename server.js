@@ -13,13 +13,15 @@ import {createChatFilter} from './chat-filter.js';
 import {createGeminiReviewer} from './gemini-moderation.js';
 import {inspectHlsMetadata} from './hls-metadata.js';
 import {defaultHostPlayback,planCinemaAction,planCinemaCompletion,planCinemaReplay,applyMediaObservation,currentPlaybackPosition} from './cinema-playback.js';
+import {createCinemaActivity,syncQueueEligibility,voteCinemaQueue,
+  expireCinemaPoll,updateCinemaPoll,cinemaActivitySnapshot,cinemaPersonalActivity} from './cinema-activities.js';
 import {createModeration,OWNER_EMAIL,trustedClientIp} from './moderation.js';
 import { clampPosition, cinemaFloorHeight, isIndoorStageBlocked, isOutdoorStageBlocked, isOutdoorBarBlocked, isOutdoorRailBlocked, isValidVideoId, cleanText, SEAT_IDS, OUTDOOR_BAR_STOOL_IDS, normalizeSeatId, seatPosition, seatSittingPosition, seatStandingPosition, roomSpawnPosition, isWithinSeatRange, OUTDOOR_FLOOR_HALF_WIDTH, OUTDOOR_DECK_START, OUTDOOR_DECK_END, OUTDOOR_WORLD_MIN_X, CINEMA_ROOM_IDS, GATHERING_SEAT_IDS, GATHERING_BOUNDS, PLAZA_CHARACTER_HEIGHT, OUTDOOR_BAR_AWNING_Y, gatheringBlocked, gatheringFloorHeight, outdoorGroundHeight, isOutdoorRockBlocked, plazaBenchPosition, plazaFurnitureBlocked, INDOOR_REAR_WALL_Z, INDOOR_ROW_J_REAR_OFFSET, PLAZA_INTERACTIVE_HALF, PLAZA_FRONT_BOUNDARY, PLAZA_REAR_WALK_LIMIT } from './public/js/shared.js';
 import { detectMediaSource, officialEmbedUrl, validMediaUrl } from './public/js/media-sources.js';
 import { ACTION_DURATIONS, isSeatedGesture, entersSeatActionSpace } from './public/js/avatar-actions.js';
 import {createEventEquipment} from './event-equipment.js';
 import {EVENT_ITEMS} from './public/js/event-items.js';
-import {T1_CINEMA_ID,isT1Action,t1CinemaSettings,t1ActionEnabled} from './public/js/t1-cinema.js';
+import {T1_CINEMA_ID,T1_CINEMA_MAX_PLAYERS,isT1Action,t1CinemaSettings,t1ActionEnabled} from './public/js/t1-cinema.js';
 import {createShop} from './shop.js';
 import {createCinemaEffects} from './cinema-effects.js';
 import {createOxygenEquipment} from './oxygen-equipment.js';
@@ -30,8 +32,13 @@ import {footrestAmount,footrestBlocks,INDOOR_SEAT_FRONT_OFFSET,INDOOR_ROW_J_UNIT
   OUTDOOR_BAR_CENTER_Z,OUTDOOR_BAR_COUNTER_CENTER_X,OUTDOOR_BAR_LENGTH_Z} from './public/js/shared.js';
 import {CHAIR_COLLISION_RADIUS} from './public/js/event-items.js';
 import {T1_DOORS,T1_DOOR_OPEN_ANGLE,initialT1DoorStates,t1DoorInRange,t1DoorPose,t1DoorSweepBlocked,
-  t1DoorsBlock,t1DoorInteraction,t1DoorActor,t1DoorWallBlocked,t1DoorLeafBlocked,T1_DOOR_ACTION} from './public/js/t1-doors.js';
+  t1DoorsBlock,t1DoorInteraction,t1DoorActor,t1DoorWallBlocked,t1DoorLeafBlocked,T1_DOOR_ACTION,
+  MEDITATION_DOOR_CLOSE_DELAY,t1DoorwayOverlaps} from './public/js/t1-doors.js';
 import {ICU_ROOM,ICU_BOUNDS,inIcu} from './public/js/t1-icu-layout.js';
+import {MEDITATION_ROOM,MEDITATION_STEP_X,MEDITATION_SHOE_LINE,MEDITATION_FLOOR,MEDITATION_FOOTWEAR_STEP_BACK,
+  meditationCushion,inMeditation,inMeditationLanding,meditationGround,meditationOccupantBlocked,meditationFootwearBusy,
+  meditationAudioInside,meditationWheelchairBlocked,meditationShoeCrossing,meditationFootwearReady} from './public/js/meditation-layout.js';
+import {createMeditationSession,sampleMeditation,updateMeditationSession,findProstrationCushion} from './public/js/meditation-session.js';
 import {createIcuSystem} from './icu-system.js';
 
 try {process.loadEnvFile?.();} catch (error) {if (error.code !== 'ENOENT') throw error;}
@@ -46,6 +53,10 @@ const trustedProxies=(process.env.TRUSTED_PROXY_CIDRS||'').split(',').map(value=
 if(trustedProxies.length)app.set('trust proxy',trustedProxies);
 const clientIp=req=>trustedClientIp(req,app.get('trust proxy fn'));
 const MAX = Number(process.env.MAX_ROOM_PLAYERS || 120);
+const roomCapacity=id=>id===T1_CINEMA_ID?T1_CINEMA_MAX_PLAYERS:MAX;
+const playerInMeditation=(room,player)=>room?.id===T1_CINEMA_ID&&meditationAudioInside(player,true);
+const accountInMeditation=(room,accountId)=>room?.id===T1_CINEMA_ID&&accountId&&
+  [...room.players.values()].some(player=>player.accountId===accountId&&playerInMeditation(room,player));
 const PLAZA_OWNER_ACCOUNT_ID=String(process.env.PLAZA_OWNER_ACCOUNT_ID||'').trim();
 const CONTACT_EMAIL='phamhuyhoang0529@gmail.com';
 const SMTP_PORT=Number(process.env.SMTP_PORT||587);
@@ -114,6 +125,7 @@ const rooms = new Map(['plaza','gathering',...CINEMA_ROOM_IDS].map(id => [id, {
   hostTenure:0, mediaOrigins:new Map()
 }]));
 const t1Doors=initialT1DoorStates();
+const meditationOccupancy=Object.create(null);
 const icu=createIcuSystem({room:rooms.get(T1_CINEMA_ID),publish:state=>io.to(T1_CINEMA_ID).emit('icu:state',state),
   trackPosition:placeDoorActor,
   approachBlocked:player=>io.to(player.id).emit('icu:approach-blocked'),
@@ -125,17 +137,66 @@ const icu=createIcuSystem({room:rooms.get(T1_CINEMA_ID),publish:state=>io.to(T1_
     postureTarget(player.posture)==='standing'&&!postureBusy(player.posture,Date.now())&&
     !oxygen.stateFor(player)&&!activeEmote(player)});
 let t1DoorRevision=0;
+const meditationDoor={autoCloseAt:null,obstructed:false};
+const meditationEntrySide=new WeakMap();
 const t1DoorSnapshot=(time=Date.now())=>({roomId:T1_CINEMA_ID,time,revision:t1DoorRevision,
-  doors:Object.fromEntries(T1_DOORS.map(door=>[door.id,t1DoorPose(t1Doors[door.id],time)]))});
+  doors:{left:{...t1DoorPose(t1Doors.left,time),...meditationDoor},right:t1DoorPose(t1Doors.right,time)}});
 function publishT1Doors(time){
   t1DoorRevision++;
   io.to(T1_CINEMA_ID).emit('t1:doors',t1DoorSnapshot(time));
+}
+function doorPlayerClear(player,time,blocked){
+  if(player.wheelchairId)return !blocked(player.x,player.z,CHAIR_COLLISION_RADIUS);
+  const shapes=postureBusy(player.posture,time)?
+    new Set(player.posture.flatMap(step=>[step.from,step.to])):[postureTarget(player.posture)];
+  return [...shapes].every(shape=>postureClear(shape,player.x,player.z,player.rotation,blocked));
+}
+function updateMeditationEntrance(room,time){
+  const door=T1_DOORS[0],state=t1Doors.left,pose=t1DoorPose(state,time);
+  let changed=false,thresholdOccupied=false;
+  for(const player of room.players.values()){
+    if(player.y>door.top||player.y<door.floor-.65)continue;
+    const near=Math.abs(player.x-door.hingeX)<2&&Math.abs(player.z-door.z)<3;
+    const clear=!near||doorPlayerClear(player,time,(x,z,r)=>t1DoorwayOverlaps(door,x,z,r));
+    thresholdOccupied||=!clear;
+    if(clear&&!player.doorAction){
+      const inside=player.x<door.hingeX;
+      const prior=meditationEntrySide.get(player);
+      meditationEntrySide.set(player,inside);
+      if(inside&&prior===false&&pose.angle>.01&&state.phase!=='closing'){
+        meditationDoor.autoCloseAt=time+MEDITATION_DOOR_CLOSE_DELAY;
+        changed=true;
+      }
+    }
+  }
+  if(!meditationDoor.autoCloseAt)return changed;
+  const obstructed=thresholdOccupied||t1DoorSweepOccupied(room,door,pose.angle,0,time);
+  if(meditationDoor.obstructed!==obstructed){
+    meditationDoor.obstructed=obstructed;changed=true;
+  }
+  if(state.automatic){
+    if(obstructed){
+      t1Doors.left={phase:'ajar',angle:state.safeAngle??state.from,startedAt:time};
+      return true;
+    }
+    state.safeAngle=pose.angle;
+    if(pose.phase==='closed'){
+      t1Doors.left={phase:'closed',angle:0,startedAt:time};
+      meditationDoor.autoCloseAt=null;
+      return true;
+    }
+  }else if(!pose.actor&&!obstructed&&time>=meditationDoor.autoCloseAt&&['open','ajar'].includes(pose.phase)){
+    t1Doors.left={phase:'closing',from:pose.angle,startedAt:time,automatic:true};
+    return true;
+  }
+  return changed;
 }
 function finishT1Doors(time){
   const room=rooms.get(T1_CINEMA_ID);
   let changed=false;
   for(const door of T1_DOORS){
     const before=t1Doors[door.id],current=t1DoorPose(before,time);
+    if(before.automatic)continue;
     if(before.actor){
       const player=room.players.get(before.actor);
       const blocked=player&&t1DoorSweepOccupied(room,door,current.angle,before.to,time,player.id);
@@ -157,6 +218,7 @@ function finishT1Doors(time){
     t1Doors[door.id]=current;
     changed=true;
   }
+  if(updateMeditationEntrance(room,time))changed=true;
   if(changed)publishT1Doors(time);
 }
 function placeDoorActor(player,{x,y,z,rotation}){
@@ -166,59 +228,137 @@ function t1DoorSweepOccupied(room,door,from,to,time,exclude){
   const touches=(x,z,r)=>t1DoorSweepBlocked(door,from,to,x,z,r);
   for(const player of room.players.values()){
     if(player.id===exclude||player.y>door.top||player.y<door.floor-.65)continue;
-    if(player.wheelchairId){
-      if(touches(player.x,player.z,CHAIR_COLLISION_RADIUS))return true;
-      continue;
-    }
-    const posture=postureTarget(player.posture);
-    const shapes=postureBusy(player.posture,time)?
-      new Set(player.posture.flatMap(step=>[step.from,step.to])):[posture];
-    for(const shape of shapes){
-      if(!postureClear(shape,player.x,player.z,player.rotation,touches))return true;
-    }
+    if(!doorPlayerClear(player,time,touches))return true;
   }
   return eventEquipment.layout(room).chairs.some(chair=>chair.y<=door.top&&touches(chair.x,chair.z,CHAIR_COLLISION_RADIUS))||
     oxygen.blockers().some(prop=>prop.y<=door.top&&touches(prop.x,prop.z,prop.radius));
+}
+function cancelMeditationDoorClose(door,opening){
+  if(door.id!=='left'||opening)return;
+  meditationDoor.autoCloseAt=null;
+  meditationDoor.obstructed=false;
 }
 function operateT1Door(room,player,data,time){
   const door=T1_DOORS.find(item=>item.id===data?.id),action=data?.action;
   if(!door||!['open','close'].includes(action))return {ok:false,error:'DOOR_INVALID'};
   const before=t1DoorPose(t1Doors[door.id],time),opening=action==='open';
   if(!t1DoorInRange(door,player,floorAt(room,player.x,player.z),before))return {ok:false,error:'DOOR_DISTANCE'};
-  const posture=postureTarget(player.posture),animated=door.id==='right';
-  if(player.icuBed||player.doorAction||player.seated||player.wheelchairId||player.seatAction||posture==='floor'||
+  const posture=postureTarget(player.posture);
+  if(player.icuBed||player.doorAction||player.seated||player.wheelchairId||player.seatAction||player.meditation||posture==='floor'||
     postureBusy(player.posture,time)||oxygen.stateFor(player)||
-    (animated||!opening)&&(posture!=='standing'||player.chest?.active||
-      time-(player.chest?.stoppedAt??-Infinity)<CHEST_FADE)||animated&&activeEmote(player)){
+    posture!=='standing'||player.chest?.active||time-(player.chest?.stoppedAt??-Infinity)<CHEST_FADE||activeEmote(player)){
     return {ok:false,error:'DOOR_UNAVAILABLE'};
   }
   if(before.phase!==(opening?'closed':'open')&&before.phase!=='ajar')return {ok:false,error:'DOOR_STATE'};
   const target=opening?T1_DOOR_OPEN_ANGLE:0;
   if(Math.abs(before.angle-target)<.01&&before.phase==='ajar'){
+    cancelMeditationDoorClose(door,opening);
     t1Doors[door.id]={phase:opening?'open':'closed',angle:target,startedAt:time};
     publishT1Doors(time);return {ok:true};
   }
-  if(t1DoorSweepOccupied(room,door,before.angle,target,time,animated?player.id:null))return {ok:false,error:'DOOR_OBSTRUCTED'};
-  if(animated){
-    const actionState=t1DoorInteraction(door,player,before,action,time);
-    const end=T1_DOOR_ACTION.latch+T1_DOOR_ACTION.rotate+T1_DOOR_ACTION.release;
-    for(let elapsed=0;elapsed<=end+50;elapsed+=50){
-      const at=time+elapsed,point=t1DoorActor(door,actionState,at),pose=t1DoorPose(actionState,at);
-      if(t1DoorWallBlocked(point.x,point.z,.31)||t1DoorLeafBlocked(door,pose.angle,point.x,point.z,.31)||
-        icu.blocks(point.x,point.z,.31,at)||
-        [...room.players.values()].some(other=>other!==player&&Math.abs(other.y-point.y)<.5&&
-          Math.hypot(point.x-other.x,point.z-other.z)<.59))
-        return {ok:false,error:'DOOR_OBSTRUCTED'};
-    }
-    player.doorAction=door.id;t1Doors[door.id]=actionState;
-  }else t1Doors[door.id]={phase:opening?'opening':'closing',startedAt:time,angle:before.angle};
+  if(t1DoorSweepOccupied(room,door,before.angle,target,time,player.id))return {ok:false,error:'DOOR_OBSTRUCTED'};
+  const actionState=t1DoorInteraction(door,player,before,action,time);
+  const end=T1_DOOR_ACTION.latch+T1_DOOR_ACTION.rotate+T1_DOOR_ACTION.release;
+  for(let elapsed=0;elapsed<=end+50;elapsed+=50){
+    const at=time+elapsed,point=t1DoorActor(door,actionState,at),pose=t1DoorPose(actionState,at);
+    if(t1DoorWallBlocked(point.x,point.z,.31)||t1DoorLeafBlocked(door,pose.angle,point.x,point.z,.31)||
+      icu.blocks(point.x,point.z,.31,at)||
+      [...room.players.values()].some(other=>other!==player&&Math.abs(other.y-point.y)<.5&&
+        Math.hypot(point.x-other.x,point.z-other.z)<.59))return {ok:false,error:'DOOR_OBSTRUCTED'};
+  }
+  player.doorAction=door.id;t1Doors[door.id]=actionState;
+  cancelMeditationDoorClose(door,opening);
   publishT1Doors(time);
   return {ok:true};
+}
+
+function publishMeditation(room){io.to(room.id).emit('t1:meditation',meditationOccupancy);}
+function releaseMeditation(room,player){
+  if(!player?.meditationCushion)return;
+  delete meditationOccupancy[player.meditationCushion];
+  player.meditationCushion=null;player.meditation=null;player.meditationSettled=false;
+  publishMeditation(room);
+}
+function sitMeditation(room,player,id,time,prostrate=false){
+  let pad=meditationCushion(id),route;
+  if(!meditationFootwearReady(player.meditationFootwear,player.avatar)||player.x>MEDITATION_STEP_X||
+    !playerInMeditation(room,player)||!prostrate&&(!pad||Math.hypot(player.x-pad.x,player.z-pad.z)>=1.40)){
+    return {ok:false,error:'MEDITATION_DISTANCE'};
+  }
+  if(player.icuBed||player.doorAction||player.seated||player.seatAction||player.wheelchairId||player.meditation||
+    postureHandsBusy(player)||postureBusy(player.posture,time)||activeEmote(player)||oxygen.stateFor(player)||player.eventGear?.t1_flag>time){
+    return {ok:false,error:'MEDITATION_UNAVAILABLE'};
+  }
+  const nearby=[...room.players.values()].filter(other=>other!==player&&Math.abs(other.y-MEDITATION_FLOOR)<.6);
+  const blocked=(x,z)=>postureObstacle(room,player,x,z,.31)||
+    meditationOccupantBlocked(x,z,.31,meditationOccupancy,player.id,player)||
+    nearby.some(other=>Math.hypot(x-other.x,z-other.z)<.79&&Math.hypot(x-other.x,z-other.z)<Math.hypot(player.x-other.x,player.z-other.z));
+  const occupiedAt=pad=>nearby.some(other=>Math.hypot(other.x-pad.x,other.z-pad.z)<.79);
+  if(prostrate){
+    const target=findProstrationCushion(player,meditationOccupancy,blocked,occupiedAt);
+    if(!target)return {ok:false,error:'MEDITATION_NO_CUSHION'};
+    ({pad,route}=target);
+  }
+  if(meditationOccupancy[pad.id])return {ok:false,error:'MEDITATION_OCCUPIED'};
+  if(occupiedAt(pad))return {ok:false,error:'MEDITATION_UNAVAILABLE'};
+  const session=createMeditationSession(pad,player,time,route);
+  if(!prostrate&&session.points.some(p=>blocked(p.x,p.z)))return {ok:false,error:'MEDITATION_UNAVAILABLE'};
+  meditationOccupancy[pad.id]=player.id;player.meditationCushion=pad.id;
+  player.meditation=session;player.headYaw=0;player.headPitch=0;
+  emitPosture(room,player);publishMeditation(room);
+  return {ok:true};
+}
+function controlMeditation(room,player,command,revision,time){
+  const session=player.meditation;
+  if(!session||session.revision!==revision)return {ok:false,error:'MEDITATION_CHANGED'};
+  const next=updateMeditationSession(session,command,time);
+  if(!next)return {ok:false,error:'POSTURE_BUSY'};
+  if(command==='stand'&&time<session.enterAt){
+    placeDoorActor(player,sampleMeditation(session,time));releaseMeditation(room,player);
+  }else{
+    if(command==='stand'){
+      const point=session.points.at(-1);
+      if(postureObstacle(room,player,point.x,point.z,.31))return {ok:false,error:'POSTURE_SPACE'};
+    }
+    player.meditation=next;
+  }
+  emitPosture(room,player);return {ok:true};
+}
+function finishMeditation(time){
+  const room=rooms.get(T1_CINEMA_ID);
+  for(const player of room.players.values()){
+    const state=player.meditationFootwear;
+    if(state&&!state.bare&&!meditationFootwearBusy(state,time)){
+      player.x+=MEDITATION_FOOTWEAR_STEP_BACK;player.lastMoveAt=time;
+      player.meditationFootwear={...state,bare:true};emitPosture(room,player);
+    }
+  }
+  for(const id of Object.values(meditationOccupancy)){
+    const player=room.players.get(id);
+    if(!player?.meditation)continue;
+    const session=player.meditation;
+    if(!player.meditationSettled||session.exit){
+      const pose=sampleMeditation(session,time);
+      if(session.kind==='prostration'&&pose.phase==='approach'&&(
+        meditationOccupantBlocked(pose.x,pose.z,.31,meditationOccupancy,player.id,player)||
+        [...room.players.values()].some(other=>other!==player&&Math.abs(pose.y-other.y)<.6&&
+          Math.hypot(pose.x-other.x,pose.z-other.z)<.56&&
+          Math.hypot(pose.x-other.x,pose.z-other.z)<Math.hypot(player.x-other.x,player.z-other.z)))){
+        releaseMeditation(room,player);emitPosture(room,player);
+        io.to(player.id).emit('t1:prostration-blocked');
+        continue;
+      }
+      placeDoorActor(player,pose);
+      player.meditationSettled=time>=session.seatedAt;
+    }
+    if(session.exit&&time>=session.exit.end){releaseMeditation(room,player);emitPosture(room,player);}
+  }
 }
 const eventEquipment=createEventEquipment({
   rooms,moderation,broadcast:(event,data)=>io.emit(event,data),
   floorEquipment:id=>id===T1_CINEMA_ID?oxygen.blockers():[],
-  doorBlocked:(id,x,z,r)=>id===T1_CINEMA_ID&&(t1DoorsBlock(t1Doors,Date.now(),x,z,r)||icu.blocks(x,z,r)),
+  doorBlocked:(id,x,z,r)=>id===T1_CINEMA_ID&&(t1DoorsBlock(t1Doors,Date.now(),x,z,r)||icu.blocks(x,z,r)||
+    meditationWheelchairBlocked(x,z,r)),
   saveAllocations:saveChairAllocations,
   ownsItem:(player,id)=>shop.view({profileId:'google_'+player.accountId}).purchasedItems.includes(id),
   sendRoom:(room,event,data)=>io.to(room).emit(event,data),
@@ -252,6 +392,7 @@ setInterval(()=>{
   oxygen.tick();
   icu.tick();
   finishT1Doors(Date.now());
+  finishMeditation(Date.now());
   cinemaEffects.tick(dt);
 },40).unref();
 let towerVideo=makeTowerState();
@@ -274,6 +415,8 @@ function canPerformT1(room,player,action){
     room.id===T1_CINEMA_ID&&t1ActionEnabled(t1Settings,action);
 }
 function startEmote(room,socket,player,emote){
+  if(room.id===T1_CINEMA_ID&&inMeditation(player.x,player.z)&&Math.abs(player.x-MEDITATION_STEP_X)<1.05&&
+    (emote==='jump'||emote==='jumpControl'))return {ok:false,error:'EMOTE_BUSY'};
   if(player.icuBed||player.doorAction)return {ok:false,error:'ICU_BUSY'};
   if(oxygen.stateFor(player))return {ok:false,error:'OXYGEN_HANDS'};
   if(postureHandsBusy(player)||postureBusy(player.posture,Date.now()))return {ok:false,error:'POSTURE_BUSY'};
@@ -307,9 +450,9 @@ function stopEmote(room,player){
   });
   player.emote=null;
 }
-function publicPlayer(p) { return { id:p.id, name:p.name, x:p.x, y:p.y, z:p.z, rotation:p.rotation, headYaw:p.headYaw??0, headPitch:p.headPitch??0, color:p.color, seated:p.seated, seatId:p.seatId, sitSpot:p.seatAction?null:p.sitSpot, avatar:p.avatar, emote:activeEmote(p), seatAction:!!p.seatAction, eventGear:p.eventGear, wheelchairId:p.wheelchairId||null, posture:p.posture??null, chest:p.chest??null }; }
+function publicPlayer(p) { return { id:p.id, name:p.name, x:p.x, y:p.y, z:p.z, rotation:p.rotation, headYaw:p.headYaw??0, headPitch:p.headPitch??0, color:p.color, seated:p.seated, seatId:p.seatId, sitSpot:p.seatAction?null:p.sitSpot, avatar:p.avatar, emote:activeEmote(p), seatAction:!!p.seatAction, eventGear:p.eventGear, wheelchairId:p.wheelchairId||null, posture:p.posture??null, chest:p.chest??null, meditation:p.meditation??null, meditationCushion:p.meditationCushion??null, meditationFootwear:p.meditationFootwear??null }; }
 function postureHandsBusy(player){
-  return postureTarget(player.posture)!=='standing'||Boolean(player.chest?.active);
+  return postureTarget(player.posture)!=='standing'||Boolean(player.chest?.active||player.meditation)||meditationFootwearBusy(player.meditationFootwear,Date.now());
 }
 const postureSeatBounds=new Map();
 function postureObstacle(room,player,x,z,radius,ignoreCylinder){
@@ -321,8 +464,8 @@ function postureObstacle(room,player,x,z,radius,ignoreCylinder){
       if(isOutdoorRailBlocked(x+dx,z+dz)||isOutdoorBarBlocked(x+dx,z+dz)||isOutdoorStageBlocked(x+dx,z+dz))return true;
     }
   }else if((room.id===T1_CINEMA_ID?(t1DoorsBlock(t1Doors,Date.now(),x,z,radius)||icu.blocks(x,z,radius)):Math.abs(x)+radius>indoorWallHalfWidth(room.id))||
-    z-radius<indoorPostureFrontLimit(room.id,x)||
-    z+radius>INDOOR_REAR_WALL_Z||isIndoorStageBlocked(x,z,room.id,radius))return true;
+    !inMeditationWing(room,x,z)&&(z-radius<indoorPostureFrontLimit(room.id,x)||
+    z+radius>INDOOR_REAR_WALL_Z||isIndoorStageBlocked(x,z,room.id,radius)))return true;
   const point={x,z,y:floorAt(room,x,z)};
   if(room.id===T1_CINEMA_ID&&(t1SideRailBlocked(x,z,radius)||oxygen.blockers().some(block=>
     block.owner!==player.id&&block.id!==ignoreCylinder&&Math.abs(block.y-point.y)<.42&&Math.hypot(block.x-x,block.z-z)<block.radius+radius)))return true;
@@ -349,7 +492,8 @@ function canAdoptPosture(room,player,target,point){
 }
 function emitPosture(room,player){
   io.to(room.id).emit('player:posture',{roomId:room.id,id:player.id,posture:player.posture??null,chest:player.chest??null,serverTime:Date.now(),
-    x:player.x,y:player.y,z:player.z,rotation:player.rotation});
+    x:player.x,y:player.y,z:player.z,rotation:player.rotation,meditation:player.meditation??null,meditationCushion:player.meditationCushion??null,
+    meditationFootwear:player.meditationFootwear??null});
 }
 function setPlayerPosture(room,player,target,time,delay=0){
   player.posture=postureTimeline(player.posture,target,time,delay);
@@ -359,6 +503,7 @@ function changePlayerPosture(room,player,action){
   if(player.icuBed||player.doorAction)return {ok:false,error:'ICU_BUSY'};
   if(!CINEMA_ROOM_IDS.includes(room.id)||!['exit',...POSTURE_ACTIONS].includes(action))return {ok:false,error:'POSTURE_ROOM'};
   const now=Date.now(),current=postureTarget(player.posture),gear=oxygen.stateFor(player);
+  if(player.meditationCushion)return {ok:false,error:'POSTURE_CONFLICT'};
   if(action==='exit'){
     if(gear&&(gear.proneMode||gear.floorMode||gear.placement?.floorMode||gear.nextFloorPlacement)){
       return oxygen.handle(player,{action:'stand'});
@@ -427,10 +572,14 @@ function commitCinemaSeat(room,player,id){
 }
 function floorAt(room,x,z){
   if(room.id==='plaza')return 0;
-  if(room.id===T1_CINEMA_ID&&inIcu(x,z))return 0;
+  if(room.id===T1_CINEMA_ID){
+    if(inIcu(x,z))return 0;
+    if(inMeditation(x,z))return meditationGround(x,z);
+  }
   if(room.id==='gathering')return gatheringFloorHeight(x,z);
   return room.id==='outdoor'?outdoorGroundHeight(x,z):indoorWorldFloor(x,z,room.id);
 }
+function inMeditationWing(room,x,z){return room.id===T1_CINEMA_ID&&inMeditation(x,z);}
 function clearSeatAction(room,player){
   if(!player.seatAction)return;
   clearTimeout(player.seatAction.timer);
@@ -523,7 +672,7 @@ function assignRoomHost(room,id){
 }
 function canReplaceFormerHost(room){
   const host=room.players.get(room.hostId),policy=room.hostPlayback;
-  if(!host?.accountId||!room.video.playing||!policy.enabled||policy.replaceFormer===false)return false;
+  if(!host?.accountId||!room.video.playing||!policy.enabled||policy.lockQueue||policy.replaceFormer===false)return false;
   const origin=room.mediaOrigins.get(room.video.media?.id);
   return !!origin?.hostTenure&&!origin.adminControlled&&origin.hostTenure<room.hostTenure&&
     origin.accountId!==host.accountId&&
@@ -537,12 +686,13 @@ function hostReplacementStatus(room){
   return {hostCanReplace,hostQueueIds};
 }
 function roomSnapshot(room) {
-  return { id:room.id, name:roomNames[room.id], count:room.players.size, capacity:MAX, totalSeats:Object.keys(room.seats).length, occupiedSeats:Object.values(room.seats).filter(Boolean).length, availableSeats:Object.values(room.seats).filter(x=>!x).length, hostId:room.hostId||null,
+  return { id:room.id, name:roomNames[room.id], count:room.players.size, capacity:roomCapacity(room.id), totalSeats:Object.keys(room.seats).length, occupiedSeats:Object.values(room.seats).filter(Boolean).length, availableSeats:Object.values(room.seats).filter(x=>!x).length, hostId:room.hostId||null,
     players:[...room.players.values()].map(publicPlayer), seats:room.seats, footrests:room.footrests??{}, benches:Object.fromEntries(room.sits),
-    video:room.video, media:room.media, hostPlayback:room.hostPlayback, ...hostReplacementStatus(room),
+    video:room.video, media:room.media, hostPlayback:room.hostPlayback,nextMediaId:room.nextMediaId??null, ...hostReplacementStatus(room),
     playbackRevision:room.playbackRevision, serverTime:Date.now(), towerVideo:room.id==='plaza'?{...towerVideo,serverTime:Date.now()}:null, queue:room.queue, chat:room.chat.slice(-40), liveChat:room.liveChat.slice(-40),
     eventEquipment:eventEquipment.layout(room),effects:cinemaEffects.snapshot(room.id),
-    ...(room.id===T1_CINEMA_ID?{oxygen:oxygen.snapshot(),sideDoors:t1DoorSnapshot(),icu:icu.snapshot()}:{}) };
+    ...(CINEMA_ROOM_IDS.includes(room.id)?{activity:publicCinemaActivity(room)}:{}),
+    ...(room.id===T1_CINEMA_ID?{oxygen:oxygen.snapshot(),sideDoors:t1DoorSnapshot(),icu:icu.snapshot(),meditation:meditationOccupancy}:{}) };
 }
 function emitRoom(room) { io.to(room.id).emit('room:state', roomSnapshot(room)); io.emit('rooms:list', getRooms()); io.emit('presence:count',{count:[...rooms.values()].reduce((n,r)=>n+r.players.size,0)}); }
 function cinemaOpen(id){return id!==T1_CINEMA_ID||t1Settings.open;}
@@ -558,16 +708,17 @@ function getRooms() {
   return CINEMA_ROOM_IDS.map(id=>{
     const r=rooms.get(id),totalSeats=Object.keys(r.seats).length,occupiedSeats=Object.values(r.seats).filter(Boolean).length;
     const availableSeats=totalSeats-occupiedSeats,open=cinemaOpen(id);
-    return {id,name:roomNames[id],count:r.players.size,capacity:MAX,totalSeats,occupiedSeats,availableSeats,open,
-      available:open&&r.players.size<MAX&&availableSeats>0,videoId:r.video.videoId,
-      playing:r.video.playing,hostId:r.hostId||null};
+    return {id,name:roomNames[id],count:r.players.size,capacity:roomCapacity(id),totalSeats,occupiedSeats,availableSeats,open,
+      available:open&&r.players.size<roomCapacity(id)&&availableSeats>0,videoId:r.video.videoId,
+      playing:r.video.playing,hostId:r.hostId||null,media:open&&r.video.media?{
+        title:r.video.media.title,videoId:r.video.media.videoId}:null};
   });
 }
 function leaveRoom(socket,{notify=true}={}) {
   const old = socket.data.roomId; if (!old) return;
   const room = rooms.get(old); if (!room) return;
   const p = room.players.get(socket.id);
-  if(old===T1_CINEMA_ID){icu.remove(p);oxygen.onLeave(p);}
+  if(old===T1_CINEMA_ID){icu.remove(p);oxygen.onLeave(p);releaseMeditation(room,p);}
   eventEquipment.onLeave(room,p);
   if(p?.seatAction)clearSeatAction(room,p);
   if (p?.seatId){room.seats[p.seatId]=null;setFootrest(room,p.seatId,false);}
@@ -575,6 +726,7 @@ function leaveRoom(socket,{notify=true}={}) {
   room.players.delete(socket.id);
   if(room.hostId===socket.id)assignRoomHost(room,room.players.keys().next().value||null);
   socket.leave(old); socket.data.roomId = null;
+  if(CINEMA_ROOM_IDS.includes(old))refreshCinemaActivity(room);
   if(notify){io.to(old).emit('player:left',{id:socket.id});emitRoom(room);}
 }
 app.use('/api',(req,res,next)=>{
@@ -665,6 +817,9 @@ app.post('/api/admin/cinema-effects/:id',adminRequest,(req,res)=>{
   if(!req.is('application/json')||(req.get('Origin')&&req.get('Origin')!==SITE_ORIGIN)){
     return res.status(403).json({error:'FORBIDDEN'});
   }
+  if(req.body?.action==='spotlight'&&accountInMeditation(rooms.get(req.params.id),req.moderator.accountId)){
+    return res.status(403).json({error:'MEDITATION_CONTEXT'});
+  }
   try{
     const result=cinemaEffects.configure(rooms.get(req.params.id),req.moderator,null,req.body);
     if(!result.ok)return res.status(result.error==='EFFECT_FORBIDDEN'?403:400).json(result);
@@ -717,8 +872,10 @@ app.post('/api/admin/cinemas/:roomId',adminRequest,async(req,res)=>{
   }
   const room=rooms.get(req.params.roomId);
   if(!room||!CINEMA_ROOM_IDS.includes(room.id))return res.status(404).json({error:'NOT_CINEMA'});
+  if(accountInMeditation(room,req.moderator.accountId))return res.status(403).json({error:'MEDITATION_CONTEXT'});
   try{
-    const result=await submitCinemaAction(room,req.body,()=>googleAuth.restrictionFor(req)?null:httpAccount(req));
+    const result=await submitCinemaAction(room,req.body,()=>googleAuth.restrictionFor(req)||
+      accountInMeditation(room,req.moderator.accountId)?null:httpAccount(req));
     const status=result.ok?200:({PLAYBACK_FORBIDDEN:403,PLAYBACK_CHANGED:409}[result.error]||400);
     res.status(status).json(result);
   }catch(error){adminError(res,error);}
@@ -811,10 +968,41 @@ app.post('/api/reports',(req,res)=>{
     res.status(201).json({ok:true,id});
   }catch(error){adminError(res,error);}
 });
-function normalizeMedia(input={}){const url=String(input.url||'').slice(0,500),detected=detectMediaSource(url||input.videoId||''),requested=String(input.type||'');let type,videoId='';if(['youtube','video','livestream'].includes(detected.kind)){type=requested==='livestream'?'livestream':'video';videoId=detected.videoId;}else if(['direct','hls','dash','webrtc','web'].includes(detected.kind)){type=detected.kind;if(!validMediaUrl(detected.url)||type==='web'&&!officialEmbedUrl(detected.url))return null;}else return null;return {id:randomUUID(),type,videoId,url:detected.url,title:cleanText(input.title,80),titleSource:cleanText(input.title,80)?'manual':'auto',description:cleanText(input.description,240),createdAt:Date.now()};}
+function normalizeMedia(input={}){const url=String(input.url||'').slice(0,500),detected=detectMediaSource(url||input.videoId||''),requested=String(input.type||'');let type,videoId='';if(['youtube','video','livestream'].includes(detected.kind)){type=requested==='livestream'?'livestream':'video';videoId=detected.videoId;}else if(['direct','hls','dash','webrtc','web'].includes(detected.kind)){type=detected.kind;if(!validMediaUrl(detected.url)||type==='web'&&!officialEmbedUrl(detected.url))return null;}else return null;return {id:randomUUID(),type,videoId,url:detected.url,title:filterChat(cleanText(input.title,80)),titleSource:cleanText(input.title,80)?'manual':'auto',description:filterChat(cleanText(input.description,240)),createdAt:Date.now()};}
+const activityFor=room=>room.activity??=createCinemaActivity();
+const cinemaEligible=(room,player)=>Boolean(player?.accountId&&(!playerInMeditation(room,player)&&
+  !(room.id===T1_CINEMA_ID&&(player.icuBed||inIcu(player.x,player.z)))));
+const publicCinemaActivity=room=>cinemaActivitySnapshot(activityFor(room),room.queue,room.nextMediaId);
+function reconcileCinemaActivity(room){
+  const accounts=new Set();
+  for(const player of room.players.values())if(cinemaEligible(room,player))accounts.add(player.accountId);
+  return syncQueueEligibility(activityFor(room),accounts,room.queue);
+}
+function publishCinemaActivity(room,{pollStarted=false}={}){
+  const activity=activityFor(room);
+  activity.revision++;
+  io.to(room.id).emit('cinema:activity',{id:room.id,activity:publicCinemaActivity(room),serverTime:Date.now(),pollStarted});
+  for(const player of room.players.values()){
+    const personal=cinemaPersonalActivity(activity,player.accountId);
+    personal.eligible&&=cinemaEligible(room,player);
+    io.to(player.id).emit('cinema:personal',{id:room.id,...personal});
+  }
+}
+function personalCinemaActivity(room,player){
+  const state=cinemaPersonalActivity(activityFor(room),player.accountId);
+  return {id:room.id,...state,eligible:state.eligible&&cinemaEligible(room,player)};
+}
+function refreshCinemaActivity(room){
+  const updated=reconcileCinemaActivity(room),expired=expireCinemaPoll(activityFor(room),Date.now());
+  if(updated||expired)publishCinemaActivity(room);
+}
+setInterval(()=>{
+  for(const id of CINEMA_ROOM_IDS)refreshCinemaActivity(rooms.get(id));
+},200).unref();
 function cinemaStatus(room){
   return {id:room.id,name:roomNames[room.id],video:room.video,queue:room.queue,
-    hostPlayback:room.hostPlayback,...hostReplacementStatus(room),playbackRevision:room.playbackRevision,serverTime:Date.now()};
+    hostPlayback:room.hostPlayback,nextMediaId:room.nextMediaId??null,activity:publicCinemaActivity(room),
+    ...hostReplacementStatus(room),playbackRevision:room.playbackRevision,serverTime:Date.now()};
 }
 function publishPlayback(room){
   io.to(room.id).emit('cinema:state',cinemaStatus(room));
@@ -864,11 +1052,12 @@ async function identifyCinemaMedia(payload){
 function playbackAudit(room){
   const video=room.video;
   return {id:room.id,playing:video.playing,time:currentPlaybackPosition(video),
-    mediaId:video.media?.id,title:video.media?.title,queue:room.queue.map(item=>item.id),
+    mediaId:video.media?.id,title:video.media?.title,queue:room.queue.map(item=>item.id),nextMediaId:room.nextMediaId??null,
     policy:room.hostPlayback,revision:room.playbackRevision};
 }
 async function runCinemaAction(room,data,getAccount,socket,submittedHostTenure){
   const input=data||{};
+  if(socket&&playerInMeditation(room,room.players.get(socket.id)))return {ok:false,error:'MEDITATION_CONTEXT'};
   const initially=getAccount();
   const host=()=>!!socket&&socket.data.roomId===room.id&&socket.id===room.hostId;
   const submitting=input.action==='add';
@@ -894,10 +1083,17 @@ async function runCinemaAction(room,data,getAccount,socket,submittedHostTenure){
     else newMedia.submittedBy=persisted.profiles[initially.profileId]?.name||'Quản trị viên';
   }
   const account=getAccount();
+  if(socket&&playerInMeditation(room,room.players.get(socket.id)))return {ok:false,error:'MEDITATION_CONTEXT'};
   if(!account||account.accountId!==initially.accountId||(socket&&socket.data.roomId!==room.id)){
     return {ok:false,error:'PLAYBACK_FORBIDDEN'};
   }
   const admin=moderation.isPrivileged(account);
+  if(socket&&!cinemaEligible(room,room.players.get(socket.id)))return {ok:false,error:'CINEMA_CONTEXT'};
+  if(submitting&&!admin&&!host()){
+    const right=newMedia.live||['hls','webrtc','livestream'].includes(newMedia.type)&&newMedia.live!==false?'live':'video';
+    if(!activityFor(room).suggestions[right])return {ok:false,error:'SUGGESTION_DISABLED'};
+  }
+  if(newMedia&&!replacingOwnedItem)newMedia.ordinal=(room.mediaOrdinal=(room.mediaOrdinal??0)+1);
   const hostReplacement=hostReplace&&host()&&tenure===room.hostTenure&&canReplaceFormerHost(room);
   const planned=planCinemaAction(room,input,{admin,host:host(),hostReplacement,newMedia});
   if(!planned.ok)return planned;
@@ -906,7 +1102,7 @@ async function runCinemaAction(room,data,getAccount,socket,submittedHostTenure){
     room.mediaOrigins.set(newMedia.id,{accountId:account.accountId,
       hostTenure:submitting?submittedHostTenure:host()?tenure:null,adminControlled:wasAdmin||admin});
   }
-  if(admin&&planned.video.media&&!['add','move','remove','policy','hostReplace'].includes(input.action)){
+  if(admin&&planned.video.media&&!['add','move','remove','policy','hostReplace','pinNext','queueLock'].includes(input.action)){
     const origin=room.mediaOrigins.get(planned.video.media.id);
     if(origin)origin.adminControlled=true;
   }
@@ -935,16 +1131,24 @@ function commitCinema(room,planned){
     },Math.max(0,replayAt-Date.now()));
     room.replayTimer.unref();
   }
-  if(room.video.media?.id!==video.media?.id){
+  const changedMedia=room.video.media?.id!==video.media?.id;
+  if(changedMedia){
     room.mediaStartedAt=Date.now();
     room.mediaReports=new Map();
+    const activity=activityFor(room);
+    activity.turn++;
+    for(const [account,id] of activity.votes)if(id===video.media?.id)activity.votes.delete(account);
   }
+  const pin=Object.hasOwn(planned,'nextMediaId')?planned.nextMediaId:room.nextMediaId;
+  room.nextMediaId=queue.some(item=>item.id===pin)?pin:null;
   Object.assign(room,{video,queue,hostPlayback,playbackRevision,media:video.media});
   const retained=new Set(queue.map(item=>item.id));
   if(video.media)retained.add(video.media.id);
   if(video.replayMedia)retained.add(video.replayMedia.id);
   for(const id of room.mediaOrigins.keys())if(!retained.has(id))room.mediaOrigins.delete(id);
+  reconcileCinemaActivity(room);
   publishPlayback(room);
+  publishCinemaActivity(room);
 }
 function registerMediaObservation(room,data){
   const media=applyMediaObservation(room.video.media,data);
@@ -958,8 +1162,11 @@ function registerMediaObservation(room,data){
   if(finishingLive)video.time=Math.min(video.time,Math.max(0,media.duration-.1));
   commitCinema(room,{video,queue:room.queue,hostPlayback:room.hostPlayback,playbackRevision:room.playbackRevision+1});
 }
-function advanceCinema(room,now=Date.now(),replayEligible=true){
-  commitCinema(room,planCinemaCompletion(room,now,replayEligible));
+function advanceCinema(room,now,{endedAt=now,replayEligible=true}={}){
+  reconcileCinemaActivity(room);
+  const planned=planCinemaCompletion(room,now,replayEligible);
+  if(planned.video.replayAt)planned.video.replayAt-=Math.max(0,now-endedAt);
+  commitCinema(room,planned);
 }
 function applyCinemaReports(room,now){
   const media=room.video.media;
@@ -972,7 +1179,7 @@ function applyCinemaReports(room,now){
   const age=now-room.mediaStartedAt;
   if(age>=7000&&agreed(report=>report.failed&&(!media.live||!report.ready))){
     io.to(room.id).emit('cinema:source-error',{id:room.id,title:media.title});
-    advanceCinema(room,now,false);
+    advanceCinema(room,now,{replayEligible:false});
   }else if(age>=1500&&((media.type==='livestream'&&agreed(report=>report.ended))||
       (media.type==='hls'&&media.live===true&&agreed(report=>report.ended&&report.live===false)))){
     advanceCinema(room,now);
@@ -995,9 +1202,7 @@ setInterval(()=>{
     const room=rooms.get(id),video=room.video;
     if(video.playing&&video.streamStatus!=='connecting'&&!video.media?.live&&video.media?.duration&&currentPlaybackPosition(video,now)>=video.media.duration){
       const end=video.updatedAt+Math.max(0,video.media.duration-video.time)*1000/(video.playbackRate||1);
-      const planned=planCinemaCompletion(room,now);
-      if(planned.video.replayAt)planned.video.replayAt-=Math.max(0,now-end);
-      commitCinema(room,planned);
+      advanceCinema(room,now,{endedAt:end});
     }
     applyCinemaReports(room,now);
     const media=room.video.media;
@@ -1047,6 +1252,9 @@ io.on('connection', socket => {
       return ack({ok:false,error:'EFFECT_FORBIDDEN'});
     }
     if(!allow(socket,'cinema-effects',16))return ack({ok:false,error:'RATE_LIMIT'});
+    if(data?.action==='spotlight'&&playerInMeditation(room,room.players.get(socket.id))){
+      return ack({ok:false,error:'MEDITATION_CONTEXT'});
+    }
     try{ack(cinemaEffects.configure(room,account,socket.id,data));}
     catch(error){
       console.error('Could not apply cinema effect',error.code||error.name);
@@ -1067,12 +1275,14 @@ io.on('connection', socket => {
       if (socket.data.ticket?.roomId !== roomId || socket.data.ticket.expiresAt < Date.now()) return ack({ok:false,error:'TICKET_REQUIRED'});
       if(!cinemaAccess(roomId,account,socket.data.ticket.invitation))return ack({ok:false,error:'CINEMA_CLOSED'});
     }
-    if (room.players.size >= MAX && socket.data.roomId !== roomId) return ack({ok:false,error:'ROOM_FULL'});
+    if (room.players.size >= roomCapacity(roomId) && socket.data.roomId !== roomId) return ack({ok:false,error:'ROOM_FULL'});
     if(roomId!=='plaza')socket.data.ticket=null;
     const currentPlayer=socket.data.roomId===roomId&&room.players.get(socket.id);
     const ownChatIds=account?[...room.chatOrigins].filter(([,entry])=>entry.accountId===account.accountId).map(([id])=>id):[];
     if(currentPlayer&&CINEMA_ROOM_IDS.includes(roomId)){
-      return ack({ok:true,player:publicPlayer(currentPlayer),room:roomSnapshot(room),ownChatIds,plazaOwner:false});
+      reconcileCinemaActivity(room);
+      return ack({ok:true,player:publicPlayer(currentPlayer),room:roomSnapshot(room),ownChatIds,plazaOwner:false,
+        personalActivity:personalCinemaActivity(room,currentPlayer)});
     }
     leaveRoom(socket);
     const profile = account ? persisted.profiles[account.profileId] : null;
@@ -1084,17 +1294,35 @@ io.on('connection', socket => {
     room.players.set(socket.id,player);
     if(!room.hostId)assignRoomHost(room,socket.id);
     socket.data.roomId=roomId; socket.join(roomId);
-    ack({ok:true,player:publicPlayer(player),room:roomSnapshot(room),ownChatIds,plazaOwner:isAuthenticatedPlazaOwner(socket)});
+    const cinema=CINEMA_ROOM_IDS.includes(roomId);
+    if(cinema)refreshCinemaActivity(room);
+    ack({ok:true,player:publicPlayer(player),room:roomSnapshot(room),ownChatIds,plazaOwner:isAuthenticatedPlazaOwner(socket),
+      personalActivity:cinema?personalCinemaActivity(room,player):null});
     socket.to(roomId).emit('player:joined', publicPlayer(player)); emitRoom(room);
   });
   socket.on('player:move', (data={},ack=()=>{}) => {
     if (!allow(socket,'move',260)) return ack({ok:false,error:'RATE_LIMIT'});
     const room=rooms.get(socket.data.roomId), p=room?.players.get(socket.id); if (!p) return ack({ok:false,error:'NOT_JOINED'});
     const posture=postureTarget(p.posture),time=Date.now();
-    if(p.icuBed||p.doorAction||p.seatAction||p.wheelchairId||isT1Action(activeEmote(p)?.emote)||!oxygenCanMove(oxygen.stateFor(p))||
+    if(p.icuBed||p.doorAction||p.seatAction||p.wheelchairId||p.meditationCushion||p.meditationFootwear&&!p.meditationFootwear.bare||isT1Action(activeEmote(p)?.emote)||!oxygenCanMove(oxygen.stateFor(p))||
       posture==='floor'||postureBusy(p.posture,time))return ack({ok:false,error:'EMOTE_BUSY'});
-    const bounds = room.id === 'gathering' ? {x:GATHERING_BOUNDS.maxX,z:Math.max(-GATHERING_BOUNDS.minZ,GATHERING_BOUNDS.maxZ)} : room.id === 'plaza' ? {x:PLAZA_INTERACTIVE_HALF,z:PLAZA_FRONT_BOUNDARY} : room.id==='outdoor'?{x:Math.abs(OUTDOOR_WORLD_MIN_X),z:OUTDOOR_DECK_END}:{x:room.id===T1_CINEMA_ID?ICU_BOUNDS.maxX:Math.max(16,indoorWallHalfWidth(room.id)),z:36};
+    const bounds = room.id === 'gathering' ? {x:GATHERING_BOUNDS.maxX,z:Math.max(-GATHERING_BOUNDS.minZ,GATHERING_BOUNDS.maxZ)} : room.id === 'plaza' ? {x:PLAZA_INTERACTIVE_HALF,z:PLAZA_FRONT_BOUNDARY} : room.id==='outdoor'?{x:Math.abs(OUTDOOR_WORLD_MIN_X),z:OUTDOOR_DECK_END}:{x:room.id===T1_CINEMA_ID?Math.max(ICU_BOUNDS.maxX,-MEDITATION_ROOM.minX):Math.max(16,indoorWallHalfWidth(room.id)),z:36};
     const pos=clampPosition(data,bounds);if(room.id==='plaza'&&(pos.z < PLAZA_REAR_WALK_LIMIT||plazaFurnitureBlocked(pos.x,pos.z)))return ack({ok:false,error:'BLOCKED'}); const now=Date.now(),dt=Math.max(.05,(now-p.lastMoveAt)/1000),distance=Math.hypot(pos.x-p.x,pos.z-p.z); if(p.seated || p.sitSpot || distance>Math.max(1,dt*10+.35)) return ack({ok:false,error:'INVALID_MOVE'});
+    const blocked=()=>ack({ok:false,error:'BLOCKED',x:p.x,y:p.y,z:p.z,rotation:p.rotation});
+    let startingFootwear=false;
+    if(room.id===T1_CINEMA_ID&&inMeditation(pos.x,pos.z)){
+      const samples=Math.max(1,Math.ceil(distance/.14));
+      for(let i=1;i<=samples;i++)if(meditationOccupantBlocked(p.x+(pos.x-p.x)*i/samples,
+        p.z+(pos.z-p.z)*i/samples,.31,meditationOccupancy,p.id,p))return blocked();
+      if(!meditationFootwearReady(p.meditationFootwear,p.avatar)&&pos.x<=MEDITATION_SHOE_LINE+.002){
+        startingFootwear=posture==='standing'&&!p.chest?.active&&!activeEmote(p)&&meditationShoeCrossing(p,pos);
+        if(!startingFootwear&&(pos.x<MEDITATION_SHOE_LINE-.002||pos.x<p.x-.003))return blocked();
+        if(startingFootwear){
+          const t=Math.max(0,Math.min(1,(p.x-MEDITATION_SHOE_LINE)/(p.x-pos.x)));
+          pos.x=MEDITATION_SHOE_LINE;pos.z=p.z+(pos.z-p.z)*t;
+        }
+      }
+    }
     if(posture==='prone'){
       const heading=Number.isFinite(data.rotation)?data.rotation:p.rotation;
       if(distance>Math.min(.82,dt*CRAWL_SPEED+.08)||
@@ -1105,9 +1333,9 @@ io.on('connection', socket => {
     if(room.id!=='plaza'&&posture!=='prone'){
       if(room.id==='gathering'){if(gatheringBlocked(pos.x,pos.z))return ack({ok:false,error:'BLOCKED'});}
       else if(room.id==='outdoor'){if(pos.x<OUTDOOR_WORLD_MIN_X||pos.x>OUTDOOR_FLOOR_HALF_WIDTH||pos.z<OUTDOOR_DECK_START||pos.z>OUTDOOR_DECK_END||isOutdoorStageBlocked(pos.x,pos.z)||isOutdoorBarBlocked(pos.x,pos.z)||isOutdoorRailBlocked(pos.x,pos.z)||isOutdoorRockBlocked(pos.x,pos.z))return ack({ok:false,error:'BLOCKED'});}
-      else {if(pos.z < -22 || pos.z>INDOOR_REAR_WALL_Z-.31 ||
+      else {if(!inMeditationWing(room,pos.x,pos.z)&&(pos.z < -22 || pos.z>INDOOR_REAR_WALL_Z-.31 ||
         room.id!==T1_CINEMA_ID&&Math.abs(pos.x)>indoorWallHalfWidth(room.id)-.31||
-        isIndoorStageBlocked(pos.x,pos.z,room.id))return ack({ok:false,error:'BLOCKED'});}
+        isIndoorStageBlocked(pos.x,pos.z,room.id)))return ack({ok:false,error:'BLOCKED'});}
       if(room.id===T1_CINEMA_ID){
         const y=indoorWorldFloor(pos.x,pos.z,room.id,true);
         if(t1StageRouteBlocked(p.x,p.z,pos.x,pos.z))return ack({ok:false,error:'BLOCKED'});
@@ -1124,7 +1352,7 @@ io.on('connection', socket => {
           return ack({ok:false,error:'BLOCKED'});
         }
       }
-      if(room.id!=='gathering'&&Object.keys(room.seats).some(id=>{if(room.id==='outdoor'&&OUTDOOR_BAR_STOOL_IDS.includes(id))return false;const seat=seatPosition(id,room.id),halfWidth=id.startsWith('J') ? .55 : .78;const rear=room.id!=='outdoor'&&id.startsWith('J')?INDOOR_ROW_J_REAR_OFFSET+.31:.89;return seat&&Math.abs(pos.x-seat.x)<halfWidth&&((pos.z-seat.z>-.43&&pos.z-seat.z<rear)||(room.id!=='outdoor'&&footrestBlocks(seat,room.footrests?.[id],now,pos.x,pos.z)));}))return ack({ok:false,error:'BLOCKED'});
+      if(room.id!=='gathering'&&!inMeditationWing(room,pos.x,pos.z)&&Object.keys(room.seats).some(id=>{if(room.id==='outdoor'&&OUTDOOR_BAR_STOOL_IDS.includes(id))return false;const seat=seatPosition(id,room.id),halfWidth=id.startsWith('J') ? .55 : .78;const rear=room.id!=='outdoor'&&id.startsWith('J')?INDOOR_ROW_J_REAR_OFFSET+.31:.89;return seat&&Math.abs(pos.x-seat.x)<halfWidth&&((pos.z-seat.z>-.43&&pos.z-seat.z<rear)||(room.id!=='outdoor'&&footrestBlocks(seat,room.footrests?.[id],now,pos.x,pos.z)));}))return ack({ok:false,error:'BLOCKED'});
     }
     if(eventEquipment.blocksWalk(room,p,pos)||[...room.players.values()].some(other=>other!==p&&other.seatAction&&entersSeatActionSpace(p,pos,other))){
       return ack({ok:false,error:'BLOCKED'});
@@ -1133,6 +1361,11 @@ io.on('connection', socket => {
     p.x=pos.x;p.y=floorAt(room,pos.x,pos.z);p.z=pos.z;p.rotation=Number.isFinite(data.rotation)?Math.atan2(Math.sin(data.rotation),Math.cos(data.rotation)):p.rotation;p.lastMoveAt=now;
     p.headYaw=Number.isFinite(data.headYaw)?Math.max(-.85,Math.min(.85,data.headYaw)):0;
     p.headPitch=Number.isFinite(data.headPitch)?Math.max(-.48,Math.min(.60,data.headPitch)):0;
+    if(startingFootwear){
+      p.rotation=-Math.PI/2;p.meditationFootwear={at:now,bare:false};emitPosture(room,p);
+    }else if(room.id===T1_CINEMA_ID&&p.meditationFootwear?.bare&&p.x>=MEDITATION_ROOM.maxX+.20){
+      p.meditationFootwear=null;emitPosture(room,p);
+    }
     socket.to(room.id).volatile.emit('player:moved',{id:socket.id,x:p.x,y:p.y,z:p.z,rotation:p.rotation,headYaw:p.headYaw,headPitch:p.headPitch});
     if(typeof ack==='function')ack({ok:true,x:p.x,y:p.y,z:p.z});
   });
@@ -1143,7 +1376,7 @@ io.on('connection', socket => {
     if(!account)return ack({ok:false,error:'AUTH_REQUIRED'});
     if(!cinemaAccess(roomId,account,data.invitation))return ack({ok:false,error:'CINEMA_CLOSED'});
     const room=rooms.get(roomId);
-    if(room.players.size>=MAX&&socket.data.roomId!==roomId)return ack({ok:false,error:'ROOM_FULL'});
+    if(room.players.size>=roomCapacity(roomId)&&socket.data.roomId!==roomId)return ack({ok:false,error:'ROOM_FULL'});
     if(!moderation.isPrivileged(account)&&!Object.values(room.seats).some(x=>!x))return ack({ok:false,error:'SEATS_FULL'});
     socket.data.ticket={roomId,expiresAt:Date.now()+60000,id:randomUUID(),
       invitation:roomId===T1_CINEMA_ID&&validT1Invitation(data.invitation)?data.invitation:null};
@@ -1163,7 +1396,8 @@ io.on('connection', socket => {
   socket.on('seat:reserve', (data={},ack=()=>{}) => {
     const room=rooms.get(socket.data.roomId),p=room?.players.get(socket.id),seatId=normalizeSeatId(data.seatId);
     if(!room||!p||!Object.hasOwn(room.seats,seatId)) return ack({ok:false,error:'INVALID_SEAT'});
-    if(p.icuBed||p.doorAction)return ack({ok:false,error:'ICU_BUSY'});
+    if(playerInMeditation(room,p))return ack({ok:false,error:'MEDITATION_CONTEXT'});
+    if(p.icuBed||p.doorAction||p.meditation)return ack({ok:false,error:'ICU_BUSY'});
     if(p.seatAction||p.wheelchairId||isT1Action(activeEmote(p)?.emote)||postureTarget(p.posture)!=='standing'||postureBusy(p.posture,Date.now()))return ack({ok:false,error:'EMOTE_BUSY'});
     if(room.seats[seatId] && room.seats[seatId]!==socket.id) return ack({ok:false,error:'SEAT_OCCUPIED'});
     // The server, not the browser, verifies proximity to prevent remote seat hijacking.
@@ -1242,6 +1476,61 @@ io.on('connection', socket => {
     try{
       ack(await submitCinemaAction(room,data,()=>socket.connected&&socket.data.roomId===room.id&&room.players.has(socket.id)?googleAuth.authorizedAccount(socket.data.sessionKey):null,socket));
     }catch{ack({ok:false,error:'PERSISTENCE_FAILED'});}
+  });
+  socket.on('cinema:participate',(data,ack)=>{
+    if(typeof ack!=='function')return;
+    const room=rooms.get(socket.data.roomId),player=room?.players.get(socket.id);
+    const account=googleAuth.authorizedAccount(socket.data.sessionKey);
+    if(!data||!room||!CINEMA_ROOM_IDS.includes(room.id)||data.roomId!==room.id||!account||account.accountId!==player?.accountId){
+      return ack({ok:false,error:'PLAYBACK_FORBIDDEN'});
+    }
+    if(!cinemaEligible(room,player))return ack({ok:false,error:'CINEMA_CONTEXT'});
+    if(!allow(socket,'cinema-participation',35))return ack({ok:false,error:'RATE_LIMIT'});
+    const admin=moderation.isPrivileged(account),manage=admin||room.hostId===player.id;
+    const activity=activityFor(room),membershipChanged=reconcileCinemaActivity(room);
+    const done=response=>{
+      if(membershipChanged&&!response.ok)publishCinemaActivity(room);
+      ack(response);
+    };
+    if(data.action==='queueVote'){
+      const response=voteCinemaQueue(activity,room.queue,account.accountId,data);
+      if(response.ok)publishCinemaActivity(room);
+      return done(response);
+    }
+    if(data.action==='suggestions'){
+      if(!manage)return done({ok:false,error:'PLAYBACK_FORBIDDEN'});
+      const kind=data.kind;
+      if(!Object.hasOwn(activity.suggestions,kind)||typeof data.enabled!=='boolean')return done({ok:false,error:'INVALID_POLICY'});
+      activity.suggestionLocks??={};
+      if(!admin&&activity.suggestionLocks[kind])return done({ok:false,error:'PLAYBACK_FORBIDDEN'});
+      if(admin){
+        moderation.recordPlayback(account,'suggestions',room.id,{...activity.suggestions},{...activity.suggestions,[kind]:data.enabled});
+        activity.suggestionLocks[kind]=data.locked===true;
+      }
+      activity.suggestions[kind]=data.enabled;
+      publishCinemaActivity(room);
+      return done({ok:true});
+    }
+    if(data.action==='transferHost'){
+      const target=room.players.get(data.id);
+      if(!manage||!cinemaEligible(room,target)||target.id===room.hostId)return done({ok:false,error:'PLAYBACK_FORBIDDEN'});
+      assignRoomHost(room,target.id);
+      emitRoom(room);
+      return done({ok:true});
+    }
+    if(data.action!=='poll'||!data.poll)return done({ok:false,error:'POLL_INPUT'});
+    const now=Date.now(),expired=expireCinemaPoll(activity,now);
+    const response=updateCinemaPoll(activity,data.poll,{eligible:true,manage,account:account.accountId,name:player.name},
+      now,(value,limit)=>typeof value==='string'?filterChat(cleanText(value,limit)):'');
+    if(expired||response.ok&&(membershipChanged||data.poll.action!=='vote')){
+      publishCinemaActivity(room,{pollStarted:response.ok&&data.poll.action==='start'});
+    }
+    else if(response.ok){
+      for(const member of room.players.values()){
+        if(member.accountId===account.accountId)io.to(member.id).emit('cinema:personal',personalCinemaActivity(room,member));
+      }
+    }
+    done(response);
   });
   socket.on('cinema:observe',(data={},ack=()=>{})=>{
     if(typeof ack!=='function')return;
@@ -1327,7 +1616,7 @@ io.on('connection', socket => {
   socket.on('oxygen:action',(data={},ack)=>{
     if(typeof ack!=='function')return;
     const player=rooms.get(T1_CINEMA_ID).players.get(socket.id);
-    if(socket.data.roomId!==T1_CINEMA_ID||!player?.accountId||
+    if(socket.data.roomId!==T1_CINEMA_ID||!player?.accountId||player.meditation||
       googleAuth.authorizedAccount(socket.data.sessionKey)?.accountId!==player.accountId)return ack({ok:false,error:'OXYGEN_ROOM'});
     if(!allow(socket,'oxygen',20))return ack({ok:false,error:'RATE_LIMIT'});
     ack(oxygen.handle(player,data??{}));
@@ -1339,6 +1628,33 @@ io.on('connection', socket => {
       googleAuth.authorizedAccount(socket.data.sessionKey)?.accountId!==player.accountId)return ack({ok:false,error:'DOOR_UNAVAILABLE'});
     if(!allow(socket,'t1-door',15))return ack({ok:false,error:'RATE_LIMIT'});
     ack(operateT1Door(room,player,data,Date.now()));
+  });
+  socket.on('t1:meditation-sit',(data,ack)=>{
+    if(typeof ack!=='function')return;
+    const room=rooms.get(T1_CINEMA_ID),player=room.players.get(socket.id);
+    if(socket.data.roomId!==room.id||!player?.accountId||
+      googleAuth.authorizedAccount(socket.data.sessionKey)?.accountId!==player.accountId)return ack({ok:false,error:'MEDITATION_UNAVAILABLE'});
+    if(!allow(socket,'t1-meditation',15))return ack({ok:false,error:'RATE_LIMIT'});
+    ack(sitMeditation(room,player,data?.id,Date.now(),data?.kind==='prostration'));
+  });
+  socket.on('t1:footwear-retrieve',(_data,ack)=>{
+    if(typeof ack!=='function')return;
+    const room=rooms.get(T1_CINEMA_ID),player=room.players.get(socket.id);
+    if(socket.data.roomId!==room.id||!player?.meditationFootwear?.bare||
+      !inMeditationLanding(player.x,player.z)||player.x<MEDITATION_STEP_X+.33||
+      !allow(socket,'t1-footwear',12))return ack({ok:false,error:'FOOTWEAR_UNAVAILABLE'});
+    player.meditationFootwear=null;emitPosture(room,player);ack({ok:true});
+  });
+  socket.on('t1:meditation-control',(data,ack)=>{
+    if(typeof ack!=='function')return;
+    const room=rooms.get(T1_CINEMA_ID),player=room.players.get(socket.id);
+    if(socket.data.roomId!==room.id||!player?.accountId||
+      googleAuth.authorizedAccount(socket.data.sessionKey)?.accountId!==player.accountId){
+      return ack({ok:false,error:'MEDITATION_UNAVAILABLE'});
+    }
+    if(!allow(socket,'t1-meditation',20))return ack({ok:false,error:'RATE_LIMIT'});
+    if(!player.meditation||player.meditation.start!==data?.sessionStart)return ack({ok:false,error:'MEDITATION_CHANGED'});
+    ack(controlMeditation(room,player,data.command,data.revision,Date.now()));
   });
   socket.on('icu:action',(data,ack)=>{
     if(typeof ack!=='function')return;
@@ -1360,7 +1676,10 @@ io.on('connection', socket => {
     if(!player?.accountId||googleAuth.authorizedAccount(socket.data.sessionKey)?.accountId!==player.accountId){
       return ack({ok:false,error:'AUTH_REQUIRED'});
     }
-    if((player.icuBed||player.doorAction)&&data?.action!=='unequip')return ack({ok:false,error:'ICU_BUSY'});
+    if(playerInMeditation(room,player)&&(data?.action==='claim'||data?.action==='sit'||data?.item==='t1_wheelchair')){
+      return ack({ok:false,error:'MEDITATION_WHEELCHAIR'});
+    }
+    if((player.icuBed||player.doorAction||player.meditation)&&data?.action!=='unequip')return ack({ok:false,error:'ICU_BUSY'});
     if(data?.action==='trial'&&data.item==='t1_flag'&&isT1Action(activeEmote(player)?.emote)){
       return ack({ok:false,error:'EMOTE_BUSY'});
     }
@@ -1379,7 +1698,7 @@ io.on('connection', socket => {
   socket.on('event:drive',(data={})=>{
     if(!allow(socket,'event-drive',260))return;
     const room=rooms.get(socket.data.roomId),player=room?.players.get(socket.id);
-    if(player?.wheelchairId&&data&&googleAuth.authorizedAccount(socket.data.sessionKey)?.accountId===player.accountId){
+    if(player?.wheelchairId&&!playerInMeditation(room,player)&&data&&googleAuth.authorizedAccount(socket.data.sessionKey)?.accountId===player.accountId){
       eventEquipment.controls(room,player,data);
     }
   });
@@ -1415,7 +1734,7 @@ server.listen(PORT,()=>console.log(`eParty reconstruction running at http://loca
 
 function validColor(value,fallback){return typeof value==='string'&&/^#[0-9a-fA-F]{6}$/.test(value)?value:fallback;}
 function safeAvatar(a={},ownedItems=[]) {
-  const options={gender:['male','female'],faceShape:['round','oval','square'],hairstyle:['short','long','curly','none'],femaleHairStyle:['long','neck'],eyeStyle:['round','narrow','star'],outfitStyle:['casual','formal','jersey']};
+  const options={gender:['male','female'],faceShape:['round','oval','square'],hairstyle:['short','long','curly','none'],femaleHairStyle:['long','neck'],eyeStyle:['round','narrow','star'],outfitStyle:['casual','formal','jersey'],footwearStyle:['shoes','sandals','slippers']};
   const owned=new Set(ownedItems),requested=String(a?.outfitId||'default');
   const allowedItems=['formal_jacket','formal_pants','formal_shoes','formal_tie','t1_jersey_2023','t1_jersey_2024','t1_jersey_2025','mu_kit_home','mu_kit_away','mu_shorts_home','mu_shorts_away'];
   const equippedItems=[...new Set(Array.isArray(a?.equippedItems)?a.equippedItems:[])].filter(id=>allowedItems.includes(id)&&owned.has(id)&&(id!=='formal_pants'||owned.has('formal_jacket')));
@@ -1441,6 +1760,7 @@ function safeAvatar(a={},ownedItems=[]) {
   const shirtColor=validColor(a?.shirtColor||a?.outfit,'#f2eee6'),muHomeShortsColor=validColor(a?.muHomeShortsColor,'#d20b2f'),muAwayShortsColor=validColor(a?.muAwayShortsColor,'#0860bd'),muJerseyNumber=String(a?.muJerseyNumber||a?.muShortsNumber||'').replace(/\D/g,'').slice(0,3),muShortsNumber=muJerseyNumber;
   const result={gender,femaleHairStyle:options.femaleHairStyle.includes(a?.femaleHairStyle)?a.femaleHairStyle:'long',femaleLowerOutfit:a?.femaleLowerOutfit==='shorts'?'shorts':'skirt',skin:validColor(a?.skin,'#e6b38a'),outfit:shirtColor,shirtColor, pantsColor:validColor(a?.pantsColor,'#17202d'),skirtColor:validColor(a?.skirtColor,'#102b50'),shortsColor:validColor(a?.shortsColor,'#102b50'),muHomeShortsColor,muAwayShortsColor,stripeColor:validColor(a?.stripeColor,'#f2eee6'),shoeColor:validColor(a?.shoeColor,'#f5f0e7'),hairColor:validColor(a?.hairColor,'#17263a'),eyeColor:validColor(a?.eyeColor,'#392719'),marking:cleanText(a?.marking,16),markingColor:validColor(a?.markingColor,'#ffffff'),showMarking:a?.showMarking!==false,muJerseyNumber,muShortsNumber,formalShirtColor:'#ffffff',jacketColor,formalPantsColor:jacketColor,tieColor:owned.has('formal_tie')?validColor(a?.tieColor,'#142750'):'#142750',formalShoesColor:owned.has('formal_shoes')?validColor(a?.formalShoesColor,'#17191d'):'#17191d',outfitId:requestedIsOutfit?requested:'default',equippedItems};
   for(const [key,values] of Object.entries(options).filter(([key])=>key!=='gender'))result[key]=values.includes(a?.[key])?a[key]:(key==='outfitStyle'?'casual':values[0]);
+  const sockColor=validColor(a?.sockColor,null);if(sockColor)result.sockColor=sockColor;
   if(result.outfitId==='default'&&!equippedItems.length)result.outfitStyle='casual';else if(result.outfitId==='formal'||equippedItems.some(id=>id.startsWith('formal_')))result.outfitStyle='formal';else if(result.outfitId.startsWith('t1_jersey_')||result.outfitId.startsWith('mu_kit_'))result.outfitStyle='jersey';
   return result;
 }

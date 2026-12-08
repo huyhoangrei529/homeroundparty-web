@@ -1,9 +1,9 @@
-# eParty online — Quảng trường ảo và rạp chiếu phim
+# HomegroundParty online — Quảng trường ảo và rạp chiếu phim
 
 Đây là bản tái dựng và nâng cấp dự án dựa trên hai video do người dùng cung cấp. Mã nguồn và máy chủ của bản này được phát triển độc lập với hệ thống eParty gốc. Xem bản phân tích đầy đủ hai video và phân loại tính năng trong [docs/ANALYSIS.md](docs/ANALYSIS.md), cùng các thuật toán quản lý trạng thái và kiểm tra dữ liệu trong [docs/ALGORITHMS.md](docs/ALGORITHMS.md).
 
 ## Chạy trên Windows
-
+ 
 1. Cài Node.js 20 trở lên.
 2. Nhấp đúp vào `START.bat`.
 
